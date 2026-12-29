@@ -6,9 +6,9 @@ A 2D rhythm-racing game built with **HTML, CSS, vanilla JavaScript, and HTML5 Ca
 
 Project setup is complete:
 
-- `index.html` — Scroll-framed layout linking `style.css` and `script.js` with a **960 × 540** `<canvas>`.
-- `style.css` — Responsive parchment-scroll presentation with no external assets.
-- `script.js` — Canvas initialization, procedural brush-painted paper background, ink-wash mountains, lantern accents, tempo rail motif, game titles, and the five-race configuration blueprint.
+- `index.html` — Header with subtitle (`"slide the weight. Match the Cadence. Write the Lantern Scroll."`), inline SVG favicon, `Yuji Boku` / `Zen Maru Gothic` font links, **16:9** paper-themed stage with a **960 × 540** `<canvas>`, and four help cards.
+- `style.css` — Responsive brown / cream / red / gold calligraphy palette, 16:9 scroll stage framing, header, and four-card help grid.
+- `script.js` — Canvas initialization, procedural brush-painted paper background, ink-wash mountains, lantern accents, tempo rail motif, game titles with `Yuji Boku` / `Zen Maru Gothic` font re-render hook, and the five-race configuration blueprint.
 - Zero external libraries, images, audio files, or license files.
 
 Gameplay logic, active race loops, HUD, persistence, and results screens are intentionally deferred to upcoming development steps.

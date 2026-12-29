@@ -4,28 +4,102 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Caligraphy Metronome</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='8' fill='%23a82d23'/%3E%3Crect x='10' y='10' width='44' height='44' rx='4' fill='none' stroke='%23e2bc63' stroke-width='3'/%3E%3Cpath d='M32 16 L18 46 H46 Z' fill='none' stroke='%23fbf5e8' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cline x1='32' y1='44' x2='41' y2='22' stroke='%23e2bc63' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='37.5' cy='30.5' r='4.2' fill='%23fbf5e8'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Yuji+Boku&family=Zen+Maru+Gothic:wght@400;500;700&display=swap"
+  />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="desk" aria-label="Caligraphy Metronome game">
-    <div class="scroll-frame">
-      <div class="scroll-rod scroll-rod--left" aria-hidden="true"></div>
-      <div class="canvas-wrap">
-        <canvas
-          id="gameCanvas"
-          width="960"
-          height="540"
-          aria-label="Caligraphy Metronome canvas"
-        >
-          Your browser does not support the HTML5 canvas element.
-        </canvas>
+  <div class="page-shell">
+    <header class="site-header" aria-label="Caligraphy Metronome header">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="38" height="38" role="presentation">
+          <rect x="2" y="2" width="36" height="36" rx="5" fill="#a82d23" />
+          <rect x="6" y="6" width="28" height="28" rx="2.5" fill="none" stroke="#e2bc63" stroke-width="1.8" />
+          <path d="M20 10 L11 29 H29 Z" fill="none" stroke="#fbf5e8" stroke-width="2" stroke-linejoin="round" />
+          <line x1="20" y1="28" x2="26" y2="14" stroke="#e2bc63" stroke-width="2.1" stroke-linecap="round" />
+          <circle cx="23.6" cy="19.5" r="2.6" fill="#fbf5e8" />
+        </svg>
       </div>
-      <div class="scroll-rod scroll-rod--right" aria-hidden="true"></div>
-    </div>
-    <p class="desk-caption" aria-hidden="true">
-      A / D or &larr; / &rarr; BPM &nbsp;&bull;&nbsp; W / S or &uarr; / &darr; Lanes &nbsp;&bull;&nbsp; Tempo Rail
-    </p>
-  </main>
+      <div class="header-copy">
+        <h1 class="site-title">Caligraphy Metronome</h1>
+        <p class="site-subtitle">slide the weight. Match the Cadence. Write the Lantern Scroll.</p>
+      </div>
+      <div class="header-badge" aria-label="Five races, lantern scroll edition">
+        <span class="header-badge__label">Lantern Scroll</span>
+        <span class="header-badge__meta">5 Races &bull; 16:9</span>
+      </div>
+    </header>
+
+    <main class="stage-area" aria-label="Game stage">
+      <section class="paper-stage" aria-label="16:9 paper-themed canvas stage">
+        <div class="scroll-frame">
+          <div class="scroll-rod scroll-rod--left" aria-hidden="true"></div>
+          <div class="canvas-wrap">
+            <canvas
+              id="gameCanvas"
+              width="960"
+              height="540"
+              aria-label="Caligraphy Metronome canvas"
+            >
+              Your browser does not support the HTML5 canvas element.
+            </canvas>
+          </div>
+          <div class="scroll-rod scroll-rod--right" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section class="help-grid" aria-label="How to play help cards">
+        <article class="help-card">
+          <div class="help-card__head">
+            <span class="help-card__num" aria-hidden="true">I</span>
+            <h2 class="help-card__title">Tempo Rail</h2>
+          </div>
+          <p class="help-card__text">
+            Adjust BPM with <kbd>A</kbd>/<kbd>D</kbd>, <kbd>&larr;</kbd>/<kbd>&rarr;</kbd>, or by sliding the tempo rail to lock into the target cadence.
+          </p>
+        </article>
+
+        <article class="help-card">
+          <div class="help-card__head">
+            <span class="help-card__num" aria-hidden="true">II</span>
+            <h2 class="help-card__title">Paper Lanes</h2>
+          </div>
+          <p class="help-card__text">
+            Switch lanes with <kbd>W</kbd>/<kbd>S</kbd> or <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> to dodge ink blots and follow tracks with shared or split tempos.
+          </p>
+        </article>
+
+        <article class="help-card">
+          <div class="help-card__head">
+            <span class="help-card__num" aria-hidden="true">III</span>
+            <h2 class="help-card__title">Speed &amp; Pressure</h2>
+          </div>
+          <p class="help-card__text">
+            Matching the beat keeps your sled fast and lowers pressure. Off-tempo slows the run and builds pressure toward overflow.
+          </p>
+        </article>
+
+        <article class="help-card">
+          <div class="help-card__head">
+            <span class="help-card__num" aria-hidden="true">IV</span>
+            <h2 class="help-card__title">Seals &amp; Scroll</h2>
+          </div>
+          <p class="help-card__text">
+            Gather ink drops and gold seals, stack sync bonuses, and finish the lantern scroll before time or pressure runs out.
+          </p>
+        </article>
+      </section>
+    </main>
+  </div>
 
   <script src="script.js" defer></script>
 </body>

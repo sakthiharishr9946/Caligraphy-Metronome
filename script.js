@@ -5,10 +5,15 @@
   const CANVAS_HEIGHT = 540;
   const STORAGE_KEY = 'caligraphy_metronome_progress_v1';
 
+  const FONTS = Object.freeze({
+    display: '"Yuji Boku", "Palatino Linotype", "Book Antiqua", Georgia, serif',
+    ui: '"Zen Maru Gothic", "Trebuchet MS", "Segoe UI", sans-serif',
+  });
+
   const GAME_META = Object.freeze({
     title: 'Caligraphy Metronome',
-    subtitle: 'Rhythm Scroll Racing',
-    statusLabel: 'Canvas Ready \u2022 960 \u00D7 540',
+    subtitle: 'slide the weight. Match the Cadence. Write the Lantern Scroll.',
+    statusLabel: 'Paper Stage Ready \u2022 16:9 \u2022 960 \u00D7 540',
   });
 
   // Five-race blueprint kept ready for upcoming gameplay implementation.
@@ -60,24 +65,28 @@
     },
   ]);
 
+  // Cohesive brown / cream / red / gold palette matching style.css.
   const PALETTE = Object.freeze({
-    paperTop: '#f8f0df',
-    paperMid: '#efe3ca',
-    paperBottom: '#e2d0b0',
-    paperFiber: 'rgba(116, 94, 65, 0.06)',
-    paperSpeck: 'rgba(72, 56, 38, 0.08)',
-    inkDark: '#1c1917',
-    inkSoft: '#49423a',
-    mistFar: 'rgba(92, 98, 102, 0.16)',
-    mistMid: 'rgba(58, 61, 64, 0.25)',
-    mistNear: 'rgba(34, 33, 32, 0.36)',
-    vermilion: '#a83226',
-    vermilionSoft: 'rgba(168, 50, 38, 0.85)',
-    gold: '#c89b3c',
-    goldGlow: 'rgba(232, 186, 86, 0.24)',
-    laneLine: 'rgba(65, 52, 38, 0.15)',
-    railBg: 'rgba(36, 30, 24, 0.12)',
-    railTick: 'rgba(36, 30, 24, 0.32)',
+    creamTop: '#fdf8ee',
+    creamMid: '#f4ead4',
+    creamBottom: '#e5d4b3',
+    paperFiber: 'rgba(122, 88, 63, 0.065)',
+    paperSpeck: 'rgba(61, 40, 27, 0.085)',
+    brownDark: '#261810',
+    brownInk: '#3d281b',
+    brownSoft: '#624430',
+    mistFar: 'rgba(122, 88, 63, 0.16)',
+    mistMid: 'rgba(85, 57, 39, 0.25)',
+    mistNear: 'rgba(44, 29, 20, 0.36)',
+    red: '#a82d23',
+    redSoft: 'rgba(168, 45, 35, 0.88)',
+    redGlow: 'rgba(200, 65, 50, 0.20)',
+    gold: '#be8f30',
+    goldLight: '#e2bc63',
+    goldBorder: 'rgba(190, 143, 48, 0.45)',
+    laneLine: 'rgba(85, 57, 39, 0.18)',
+    railBg: 'rgba(61, 40, 27, 0.12)',
+    railTick: 'rgba(61, 40, 27, 0.38)',
   });
 
   /**
@@ -93,13 +102,13 @@
 
   function drawPaperBackground(ctx, width, height) {
     const baseGrad = ctx.createLinearGradient(0, 0, 0, height);
-    baseGrad.addColorStop(0, PALETTE.paperTop);
-    baseGrad.addColorStop(0.55, PALETTE.paperMid);
-    baseGrad.addColorStop(1, PALETTE.paperBottom);
+    baseGrad.addColorStop(0, PALETTE.creamTop);
+    baseGrad.addColorStop(0.55, PALETTE.creamMid);
+    baseGrad.addColorStop(1, PALETTE.creamBottom);
     ctx.fillStyle = baseGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Soft aged vignette around the scroll edges.
+    // Warm cream vignette framing the scroll edges.
     const vignette = ctx.createRadialGradient(
       width * 0.5,
       height * 0.48,
@@ -108,12 +117,12 @@
       height * 0.5,
       width * 0.62
     );
-    vignette.addColorStop(0, 'rgba(255, 250, 238, 0.22)');
-    vignette.addColorStop(1, 'rgba(110, 82, 48, 0.20)');
+    vignette.addColorStop(0, 'rgba(255, 252, 242, 0.26)');
+    vignette.addColorStop(1, 'rgba(122, 88, 63, 0.22)');
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle rice-paper fibers and flecks.
+    // Subtle washi fibers and flecks.
     const rand = createSeededRandom(20261229);
     ctx.strokeStyle = PALETTE.paperFiber;
     ctx.lineWidth = 1;
@@ -161,27 +170,27 @@
 
     const grad = ctx.createLinearGradient(0, Math.min(...points.map((p) => p[1])), 0, mistBottomY);
     grad.addColorStop(0, fillColor);
-    grad.addColorStop(1, 'rgba(239, 227, 202, 0)');
+    grad.addColorStop(1, 'rgba(244, 234, 212, 0)');
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.restore();
   }
 
   function drawMountains(ctx, width, height) {
-    // Pale rising sun wash behind distant peaks.
-    const sunGrad = ctx.createRadialGradient(710, 148, 8, 710, 148, 128);
-    sunGrad.addColorStop(0, 'rgba(218, 142, 76, 0.24)');
-    sunGrad.addColorStop(0.55, 'rgba(218, 160, 102, 0.10)');
-    sunGrad.addColorStop(1, 'rgba(218, 160, 102, 0)');
+    // Soft gold/vermilion sun disc behind the distant ridge.
+    const sunGrad = ctx.createRadialGradient(716, 146, 8, 716, 146, 134);
+    sunGrad.addColorStop(0, 'rgba(226, 188, 99, 0.34)');
+    sunGrad.addColorStop(0.55, 'rgba(200, 65, 50, 0.10)');
+    sunGrad.addColorStop(1, 'rgba(200, 65, 50, 0)');
     ctx.fillStyle = sunGrad;
-    ctx.fillRect(540, 20, 340, 260);
+    ctx.fillRect(540, 14, 360, 270);
 
     ctx.beginPath();
-    ctx.arc(710, 148, 42, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(182, 70, 52, 0.22)';
+    ctx.arc(716, 146, 42, 0, Math.PI * 2);
+    ctx.fillStyle = PALETTE.redGlow;
     ctx.fill();
 
-    // Far sumi-e mountain ridge.
+    // Far brown-wash mountain ridge.
     drawMountainRange(
       ctx,
       width,
@@ -221,7 +230,7 @@
       470
     );
 
-    // Near ink-wash foothills.
+    // Near sepia foothills.
     drawMountainRange(
       ctx,
       width,
@@ -262,7 +271,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Small trailing ink droplets.
     for (let i = 0; i < 6; i += 1) {
       const angle = rand() * Math.PI * 2;
       const dist = baseRadius * (1.2 + rand() * 1.15);
@@ -279,40 +287,42 @@
     ctx.translate(x, y);
     ctx.scale(scale, scale);
 
-    // Warm halo.
-    const glow = ctx.createRadialGradient(0, 26, 4, 0, 26, 62);
-    glow.addColorStop(0, 'rgba(236, 174, 72, 0.32)');
-    glow.addColorStop(0.55, 'rgba(204, 108, 48, 0.12)');
-    glow.addColorStop(1, 'rgba(204, 108, 48, 0)');
+    // Warm gold halo.
+    const glow = ctx.createRadialGradient(0, 26, 4, 0, 26, 66);
+    glow.addColorStop(0, 'rgba(226, 188, 99, 0.36)');
+    glow.addColorStop(0.55, 'rgba(200, 65, 50, 0.14)');
+    glow.addColorStop(1, 'rgba(200, 65, 50, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 26, 62, 0, Math.PI * 2);
+    ctx.arc(0, 26, 66, 0, Math.PI * 2);
     ctx.fill();
 
     // Hanging cord.
-    ctx.strokeStyle = PALETTE.inkSoft;
+    ctx.strokeStyle = PALETTE.brownInk;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, -y);
+    ctx.moveTo(0, -y / scale);
     ctx.lineTo(0, 0);
     ctx.stroke();
 
     // Top cap.
-    ctx.fillStyle = PALETTE.inkDark;
+    ctx.fillStyle = PALETTE.brownDark;
     ctx.fillRect(-11, 0, 22, 5);
+    ctx.fillStyle = PALETTE.goldLight;
+    ctx.fillRect(-9, 1, 18, 1.5);
 
-    // Lantern paper body.
+    // Red-gold lantern body.
     const bodyGrad = ctx.createLinearGradient(-18, 5, 18, 46);
-    bodyGrad.addColorStop(0, '#c6462e');
-    bodyGrad.addColorStop(0.45, '#e07a3d');
-    bodyGrad.addColorStop(1, '#9e2e20');
+    bodyGrad.addColorStop(0, '#c84132');
+    bodyGrad.addColorStop(0.45, '#e29848');
+    bodyGrad.addColorStop(1, '#8c2219');
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
     ctx.ellipse(0, 26, 19, 21, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Horizontal bamboo ribs.
-    ctx.strokeStyle = 'rgba(42, 20, 14, 0.32)';
+    // Bamboo ribs.
+    ctx.strokeStyle = 'rgba(44, 29, 20, 0.35)';
     ctx.lineWidth = 1.2;
     for (const ry of [14, 22, 30, 38]) {
       ctx.beginPath();
@@ -321,33 +331,38 @@
       ctx.stroke();
     }
 
-    // Bottom cap & tassel.
-    ctx.fillStyle = PALETTE.inkDark;
+    // Bottom cap & gold-red tassel.
+    ctx.fillStyle = PALETTE.brownDark;
     ctx.fillRect(-10, 46, 20, 5);
-    ctx.strokeStyle = PALETTE.vermilion;
+    ctx.strokeStyle = PALETTE.red;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(0, 51);
-    ctx.lineTo(0, 68);
+    ctx.lineTo(0, 69);
     ctx.stroke();
+
+    ctx.fillStyle = PALETTE.goldLight;
+    ctx.beginPath();
+    ctx.arc(0, 53, 2.2, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }
 
   function drawScrollBorder(ctx, width, height) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(74, 58, 40, 0.32)';
+    ctx.strokeStyle = 'rgba(85, 57, 39, 0.38)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(18, 16, width - 36, height - 32);
 
-    ctx.strokeStyle = 'rgba(74, 58, 40, 0.14)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = PALETTE.goldBorder;
+    ctx.lineWidth = 1.2;
     ctx.strokeRect(24, 22, width - 48, height - 44);
     ctx.restore();
   }
 
   function drawLaneAndRailMotif(ctx, width, height) {
-    // Faint horizontal paper lanes to preview the racing layout.
+    // Faint horizontal paper lanes.
     ctx.save();
     ctx.strokeStyle = PALETTE.laneLine;
     ctx.setLineDash([12, 10]);
@@ -360,7 +375,7 @@
     }
     ctx.setLineDash([]);
 
-    // Stylized tempo rail preview near the bottom of the scroll.
+    // Stylized tempo rail preview near the bottom.
     const railX = 180;
     const railW = width - 360;
     const railY = height - 66;
@@ -368,6 +383,10 @@
 
     ctx.fillStyle = PALETTE.railBg;
     ctx.fillRect(railX, railY, railW, railH);
+
+    // Gold target band in the center of the rail.
+    ctx.fillStyle = 'rgba(190, 143, 48, 0.38)';
+    ctx.fillRect(width * 0.5 - 46, railY, 92, railH);
 
     ctx.strokeStyle = PALETTE.railTick;
     ctx.lineWidth = 1.2;
@@ -383,13 +402,13 @@
       ctx.stroke();
     }
 
-    // Centered metronome needle marker.
+    // Centered metronome sliding weight marker.
     const centerX = width * 0.5;
-    ctx.fillStyle = PALETTE.vermilionSoft;
+    ctx.fillStyle = PALETTE.redSoft;
     ctx.beginPath();
     ctx.moveTo(centerX, railY - 12);
-    ctx.lineTo(centerX - 6, railY - 2);
-    ctx.lineTo(centerX + 6, railY - 2);
+    ctx.lineTo(centerX - 6.5, railY - 1.5);
+    ctx.lineTo(centerX + 6.5, railY - 1.5);
     ctx.closePath();
     ctx.fill();
 
@@ -398,7 +417,7 @@
 
   function drawBrushStrokeRule(ctx, centerX, y, halfWidth) {
     ctx.save();
-    ctx.fillStyle = PALETTE.vermilionSoft;
+    ctx.fillStyle = PALETTE.redSoft;
     ctx.beginPath();
     ctx.moveTo(centerX - halfWidth, y + 1);
     ctx.quadraticCurveTo(centerX - halfWidth * 0.35, y - 4.5, centerX, y - 2.5);
@@ -407,6 +426,14 @@
     ctx.quadraticCurveTo(centerX - halfWidth * 0.4, y + 5, centerX - halfWidth, y + 1);
     ctx.closePath();
     ctx.fill();
+
+    // Subtle gold glint accent near the center stroke.
+    ctx.strokeStyle = 'rgba(226, 188, 99, 0.72)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(centerX - 58, y);
+    ctx.lineTo(centerX + 58, y - 0.5);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -415,15 +442,15 @@
     ctx.translate(x, y);
     ctx.rotate(-0.04);
 
-    ctx.fillStyle = PALETTE.vermilion;
-    ctx.fillRect(-18, -18, 36, 36);
+    ctx.fillStyle = PALETTE.red;
+    ctx.fillRect(-19, -19, 38, 38);
 
-    ctx.strokeStyle = PALETTE.paperTop;
+    ctx.strokeStyle = PALETTE.goldLight;
     ctx.lineWidth = 2;
-    ctx.strokeRect(-14, -14, 28, 28);
+    ctx.strokeRect(-14.5, -14.5, 29, 29);
 
     // Geometric metronome emblem inside the seal.
-    ctx.strokeStyle = PALETTE.paperTop;
+    ctx.strokeStyle = PALETTE.creamTop;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, -9);
@@ -432,12 +459,13 @@
     ctx.closePath();
     ctx.stroke();
 
+    ctx.strokeStyle = PALETTE.goldLight;
     ctx.beginPath();
     ctx.moveTo(0, 8);
-    ctx.lineTo(5, -6);
+    ctx.lineTo(5.5, -6);
     ctx.stroke();
 
-    ctx.fillStyle = PALETTE.paperTop;
+    ctx.fillStyle = PALETTE.creamTop;
     ctx.beginPath();
     ctx.arc(3.4, -2, 2.2, 0, Math.PI * 2);
     ctx.fill();
@@ -452,47 +480,47 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Decorative top label.
-    ctx.font = '600 13px "Palatino Linotype", "Book Antiqua", Georgia, serif';
-    ctx.fillStyle = PALETTE.vermilion;
-    ctx.fillText('FIVE RACES  \u2022  LANTERN SCROLL EDITION', centerX, 160);
+    // Top eyebrow label.
+    ctx.font = `700 12.5px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.red;
+    ctx.fillText('FIVE RACES  \u2022  LANTERN SCROLL EDITION', centerX, 152);
 
-    // Subtle paper glow behind the main title for crisp legibility over mountains.
-    const titleGlow = ctx.createRadialGradient(centerX, 224, 24, centerX, 224, 310);
-    titleGlow.addColorStop(0, 'rgba(248, 240, 223, 0.78)');
-    titleGlow.addColorStop(1, 'rgba(248, 240, 223, 0)');
+    // Soft cream glow behind titles for clean contrast over mountains.
+    const titleGlow = ctx.createRadialGradient(centerX, 224, 24, centerX, 224, 340);
+    titleGlow.addColorStop(0, 'rgba(253, 248, 238, 0.84)');
+    titleGlow.addColorStop(1, 'rgba(253, 248, 238, 0)');
     ctx.fillStyle = titleGlow;
-    ctx.fillRect(centerX - 330, 145, 660, 160);
+    ctx.fillRect(centerX - 360, 140, 720, 180);
 
-    // Main title.
-    ctx.font = 'bold 58px "Palatino Linotype", "Book Antiqua", Georgia, serif';
-    ctx.fillStyle = PALETTE.inkDark;
-    ctx.shadowColor = 'rgba(28, 25, 23, 0.14)';
+    // Main title in Yuji Boku.
+    ctx.font = `400 58px ${FONTS.display}`;
+    ctx.fillStyle = PALETTE.brownDark;
+    ctx.shadowColor = 'rgba(38, 24, 16, 0.16)';
     ctx.shadowBlur = 6;
     ctx.shadowOffsetY = 2;
-    ctx.fillText(GAME_META.title, centerX, 218);
+    ctx.fillText(GAME_META.title, centerX, 214);
 
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
 
-    // Brush-stroke vermilion underline.
-    drawBrushStrokeRule(ctx, centerX, 260, 195);
+    // Tapered vermilion-gold brush rule.
+    drawBrushStrokeRule(ctx, centerX, 258, 210);
 
-    // Subtitle.
-    ctx.font = 'italic 23px "Palatino Linotype", "Book Antiqua", Georgia, serif';
-    ctx.fillStyle = PALETTE.inkSoft;
+    // Requested subtitle in Zen Maru Gothic.
+    ctx.font = `500 20px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownInk;
     ctx.fillText(GAME_META.subtitle, centerX, 294);
 
-    // Compact list of the five planned races as quiet scroll metadata.
+    // Quiet overview of the five planned races.
     const raceLine = RACES.map((race) => `${race.id}. ${race.name}`).join('   \u2022   ');
-    ctx.font = '500 12.5px "Palatino Linotype", "Book Antiqua", Georgia, serif';
-    ctx.fillStyle = 'rgba(54, 46, 38, 0.72)';
+    ctx.font = `500 12px ${FONTS.ui}`;
+    ctx.fillStyle = 'rgba(61, 40, 27, 0.78)';
     ctx.fillText(raceLine, centerX, 412);
 
     // Setup status tag beneath the tempo rail motif.
-    ctx.font = '600 12px "Palatino Linotype", "Book Antiqua", Georgia, serif';
-    ctx.fillStyle = 'rgba(73, 66, 58, 0.78)';
+    ctx.font = `700 11.5px ${FONTS.ui}`;
+    ctx.fillStyle = 'rgba(98, 68, 48, 0.84)';
     ctx.fillText(GAME_META.statusLabel, centerX, height - 32);
 
     ctx.restore();
@@ -502,8 +530,8 @@
     ctx.clearRect(0, 0, width, height);
     drawPaperBackground(ctx, width, height);
     drawMountains(ctx, width, height);
-    drawInkSplash(ctx, 134, 408, 17, 'rgba(28, 25, 23, 0.22)', 41);
-    drawInkSplash(ctx, 838, 366, 13, 'rgba(28, 25, 23, 0.18)', 97);
+    drawInkSplash(ctx, 134, 408, 17, 'rgba(44, 29, 20, 0.24)', 41);
+    drawInkSplash(ctx, 838, 366, 13, 'rgba(44, 29, 20, 0.20)', 97);
     drawLaneAndRailMotif(ctx, width, height);
     drawLantern(ctx, 76, 62, 0.95);
     drawLantern(ctx, width - 76, 62, 0.95);
@@ -526,9 +554,14 @@
       throw new Error('Could not initialize 2D canvas context.');
     }
 
-    renderTitleCanvas(ctx, CANVAS_WIDTH, CANVAS_HEIGHT);
+    const redraw = () => renderTitleCanvas(ctx, CANVAS_WIDTH, CANVAS_HEIGHT);
+    redraw();
 
-    // Expose setup references for subsequent development steps.
+    // Re-render once Google Fonts finish loading so Canvas titles use Yuji Boku / Zen Maru Gothic.
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+      document.fonts.ready.then(redraw).catch(() => {});
+    }
+
     window.CaligraphyMetronome = {
       canvas,
       ctx,
@@ -536,7 +569,7 @@
       height: CANVAS_HEIGHT,
       storageKey: STORAGE_KEY,
       races: RACES,
-      renderTitleCanvas: () => renderTitleCanvas(ctx, CANVAS_WIDTH, CANVAS_HEIGHT),
+      renderTitleCanvas: redraw,
     };
   }
 
