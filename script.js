@@ -64,8 +64,9 @@
     railH: 20,
     railHitTop: 452,
     railHitBottom: 534,
-    audioBtn: { x: 850, y: 12, w: 36, h: 34 },
-    pauseBtn: { x: 896, y: 12, w: 46, h: 34 },
+    audioBtn: { x: 818, y: 12, w: 34, h: 34 },
+    pauseBtn: { x: 858, y: 12, w: 36, h: 34 },
+    menuBtn: { x: 900, y: 12, w: 46, h: 34 },
   });
 
   // Five pre-rendered handmade paper themes: parchment, teal, red, indigo, gold.
@@ -1205,6 +1206,10 @@
     }
     if (isPointInRect(pt.x, pt.y, LAYOUT.pauseBtn)) {
       togglePause();
+      return;
+    }
+    if (isPointInRect(pt.x, pt.y, LAYOUT.menuBtn)) {
+      openMenu();
       return;
     }
 
@@ -2584,7 +2589,7 @@
 
     // 5. Scroll Progress bar with gate markers
     const prX = 582;
-    const prW = 248;
+    const prW = 216;
     ctx.textAlign = 'left';
     ctx.font = `700 9.5px ${FONTS.ui}`;
     ctx.fillStyle = PALETTE.brownSoft;
@@ -2655,6 +2660,7 @@
 
     drawHudBtn(LAYOUT.audioBtn, sound.enabled ? '\u266A' : '\u00D7', sound.enabled);
     drawHudBtn(LAYOUT.pauseBtn, gameState === STATES.PAUSED ? '\u25B6' : 'II', false);
+    drawHudBtn(LAYOUT.menuBtn, 'MENU', false);
   }
 
   function drawTempoRail() {
@@ -2914,6 +2920,78 @@
       ctx.font = `700 12.5px ${FONTS.ui}`;
       ctx.fillStyle = PALETTE.goldPale;
       ctx.fillText(run.segmentBannerText, CANVAS_WIDTH / 2, 88);
+      ctx.restore();
+    }
+
+    // 2.5s Tempo-shift warning banner ahead of each upcoming gate.
+    const ratio = clamp(run.distance / run.race.length, 0, 1);
+    const segIdx = getSegmentIndex(run.race, ratio);
+    if (run.countdown <= 0 && segIdx + 1 < run.race.segments.length) {
+      const nextSeg = run.race.segments[segIdx + 1];
+      const distToGate = run.race.length * nextSeg.at - run.distance;
+      const eta = distToGate / Math.max(80, run.speed);
+      if (eta > 0 && eta <= 2.5) {
+        const pulse = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(ambientTime * 14));
+        const nextLabel =
+          run.race.tempoMode === 'shared'
+            ? `${nextSeg.tempos[0]} BPM`
+            : `SPLIT (${nextSeg.tempos.join('/')})`;
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = 'rgba(125, 30, 23, 0.92)';
+        ctx.strokeStyle = PALETTE.goldLight;
+        ctx.lineWidth = 2;
+        ctx.fillRect(CANVAS_WIDTH / 2 - 148, 108, 296, 26);
+        ctx.strokeRect(CANVAS_WIDTH / 2 - 148, 108, 296, 26);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `700 11px ${FONTS.ui}`;
+        ctx.fillStyle = PALETTE.goldPale;
+        ctx.fillText(`TEMPO SHIFT IN ${eta.toFixed(1)}s  \u2192  ${nextLabel}`, CANVAS_WIDTH / 2, 121);
+        ctx.restore();
+      }
+    }
+
+    // Compact non-blocking tutorial hint on Level 1 opening seconds.
+    if (run.race.id === 1 && (run.countdown > 0 || run.elapsed < 7.5)) {
+      const alpha = run.countdown > 0 ? 1 : clamp((7.5 - run.elapsed) / 1.5, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(253, 248, 238, 0.93)';
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(CANVAS_WIDTH / 2 - 226, 412, 452, 24);
+      ctx.strokeRect(CANVAS_WIDTH / 2 - 226, 412, 452, 24);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 10px ${FONTS.ui}`;
+      ctx.fillStyle = PALETTE.brownDark;
+      ctx.fillText(
+        'TUTORIAL:  A/D (\u2190/\u2192) Match Gold BPM  \u2022  W/S (\u2191/\u2193) Switch Lanes  \u2022  Shift/Space Fine',
+        CANVAS_WIDTH / 2,
+        424
+      );
+      ctx.restore();
+    }
+
+    // Pulsing crimson pressure danger glow around the canvas edges when pressure >= 72%.
+    if (run.pressure >= 72) {
+      const dangerNorm = clamp((run.pressure - 72) / 28, 0, 1);
+      const glowPulse = 0.22 + 0.36 * (0.5 + 0.5 * Math.sin(ambientTime * (7 + dangerNorm * 8)));
+      const edgeAlpha = (dangerNorm * 0.65 + 0.25) * glowPulse;
+      ctx.save();
+      const dangerGrad = ctx.createRadialGradient(
+        CANVAS_WIDTH / 2,
+        CANVAS_HEIGHT / 2,
+        CANVAS_WIDTH * 0.22,
+        CANVAS_WIDTH / 2,
+        CANVAS_HEIGHT / 2,
+        CANVAS_WIDTH * 0.58
+      );
+      dangerGrad.addColorStop(0, 'rgba(200, 48, 36, 0)');
+      dangerGrad.addColorStop(1, `rgba(200, 48, 36, ${edgeAlpha.toFixed(3)})`);
+      ctx.fillStyle = dangerGrad;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
       ctx.restore();
     }
   }
