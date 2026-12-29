@@ -5,9 +5,11 @@
   const CANVAS_HEIGHT = 540;
   const STORAGE_KEY = 'caligraphy_metronome_progress_v1';
 
-  const BPM_MIN = 60;
-  const BPM_MAX = 180;
-  const BPM_KEY_RATE = 58; // BPM per second while holding A/D or Left/Right
+  const BPM_MIN = 40;
+  const BPM_MAX = 200;
+  const BPM_START_HANDLE = 70;
+  const BPM_KEY_RATE = 110; // BPM per second while holding A/D or Left/Right
+  const BPM_FINE_DIVISOR = 3; // Shift or Space makes adjustment 3x finer
 
   const STATES = Object.freeze({
     MENU: 'menu',
@@ -419,7 +421,7 @@
         baseSpeed: Math.round(spec.speed * 0.8),
         syncSpeed: spec.speed,
         slowSpeed: Math.round(spec.speed * 0.48),
-        startBpm: 105,
+        startBpm: BPM_START_HANDLE,
         segments: generateTempoSegments(
           spec.seed,
           spec.lanes,
@@ -461,6 +463,8 @@
   const keys = {
     left: false,
     right: false,
+    shift: false,
+    space: false,
   };
   let isDraggingRail = false;
   let activePointerId = null;
@@ -856,6 +860,8 @@
       activePointerId = null;
       keys.left = false;
       keys.right = false;
+      keys.shift = false;
+      keys.space = false;
     }
   }
 
@@ -1091,6 +1097,8 @@
     if (gameState === STATES.PLAYING) {
       if (code === 'KeyA' || code === 'ArrowLeft') keys.left = true;
       if (code === 'KeyD' || code === 'ArrowRight') keys.right = true;
+      if (code === 'ShiftLeft' || code === 'ShiftRight' || e.shiftKey) keys.shift = true;
+      if (code === 'Space') keys.space = true;
       if ((code === 'KeyW' || code === 'ArrowUp') && !e.repeat) switchLane(-1);
       if ((code === 'KeyS' || code === 'ArrowDown') && !e.repeat) switchLane(1);
       if (code === 'KeyR' && !e.repeat) startRace(currentRaceIndex);
@@ -1128,11 +1136,16 @@
     const code = e.code;
     if (code === 'KeyA' || code === 'ArrowLeft') keys.left = false;
     if (code === 'KeyD' || code === 'ArrowRight') keys.right = false;
+    if (code === 'ShiftLeft' || code === 'ShiftRight') keys.shift = false;
+    if (e.shiftKey === false) keys.shift = false;
+    if (code === 'Space') keys.space = false;
   }
 
   function onWindowBlur() {
     keys.left = false;
     keys.right = false;
+    keys.shift = false;
+    keys.space = false;
     isDraggingRail = false;
     activePointerId = null;
   }
@@ -1230,7 +1243,9 @@
     // Allow player to slide BPM weight even during the 3-2-1 countdown.
     const bpmDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     if (bpmDir !== 0 && !isDraggingRail) {
-      run.bpm = clamp(run.bpm + bpmDir * BPM_KEY_RATE * dt, BPM_MIN, BPM_MAX);
+      const fineActive = keys.shift || keys.space;
+      const rate = fineActive ? BPM_KEY_RATE / BPM_FINE_DIVISOR : BPM_KEY_RATE;
+      run.bpm = clamp(run.bpm + bpmDir * rate * dt, BPM_MIN, BPM_MAX);
     }
 
     // Smooth lane glide.
@@ -2159,11 +2174,14 @@
     ctx.textAlign = 'left';
     ctx.fillText(`${BPM_MAX} BPM`, railX + railW + 14, railY + railH / 2);
 
+    const fineActive = keys.shift || keys.space;
     ctx.textAlign = 'center';
     ctx.font = `700 11px ${FONTS.ui}`;
-    ctx.fillStyle = PALETTE.brownSoft;
+    ctx.fillStyle = fineActive ? PALETTE.redDark : PALETTE.brownSoft;
     ctx.fillText(
-      'TEMPO RAIL  \u2022  Slide weight or press A / D  (\u2190 / \u2192)  to match gold target zone',
+      fineActive
+        ? 'TEMPO RAIL  \u2022  FINE ADJUST ACTIVE (1/3\u00D7 SPEED)'
+        : 'TEMPO RAIL  \u2022  A / D (\u2190 / \u2192) Slide Weight  \u2022  Hold Shift / Space for 3\u00D7 Fine Control',
       CANVAS_WIDTH / 2,
       462
     );
@@ -2179,48 +2197,72 @@
         const bpm = getLaneTargetBpm(race, ratio, l);
         const norm = clamp((bpm - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
         const mx = railX + norm * railW;
-        ctx.fillStyle = 'rgba(122, 88, 63, 0.25)';
+        ctx.fillStyle = 'rgba(122, 88, 63, 0.28)';
         ctx.fillRect(mx - 2, railY - 4, 4, railH + 8);
-        ctx.font = `700 9.5px ${FONTS.ui}`;
+        ctx.font = `700 9px ${FONTS.ui}`;
         ctx.fillStyle = PALETTE.brownSoft;
-        ctx.fillText(`L${l + 1}`, mx, railY + railH + 14);
+        ctx.fillText(`L${l + 1}`, mx, railY - 10);
       }
     }
 
-    // Active lane golden tolerance zone.
+    // Active lane golden tolerance band.
     const activeTarget = getLaneTargetBpm(race, ratio, run.lane);
     const minNorm = clamp((activeTarget - race.tolerance - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
     const maxNorm = clamp((activeTarget + race.tolerance - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
     const zoneX = railX + minNorm * railW;
     const zoneW = (maxNorm - minNorm) * railW;
 
-    ctx.fillStyle = run.inSync ? 'rgba(46, 111, 79, 0.42)' : 'rgba(190, 143, 48, 0.56)';
+    const goldGrad = ctx.createLinearGradient(zoneX, railY, zoneX, railY + railH);
+    goldGrad.addColorStop(0, run.inSync ? 'rgba(242, 221, 164, 0.96)' : 'rgba(232, 198, 108, 0.86)');
+    goldGrad.addColorStop(1, run.inSync ? 'rgba(202, 152, 46, 0.88)' : 'rgba(190, 143, 48, 0.72)');
+    ctx.fillStyle = goldGrad;
     ctx.fillRect(zoneX, railY, zoneW, railH);
     ctx.strokeStyle = run.inSync ? PALETTE.jade : PALETTE.gold;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = run.inSync ? 2.4 : 2;
     ctx.strokeRect(zoneX, railY, zoneW, railH);
 
-    // Exact target diamond tick.
+    // Exact target center tick inside gold tolerance band.
     const targetNorm = clamp((activeTarget - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
     const tx = railX + targetNorm * railW;
     ctx.strokeStyle = PALETTE.brownDark;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(tx, railY - 3);
-    ctx.lineTo(tx, railY + railH + 3);
+    ctx.moveTo(tx, railY - 4);
+    ctx.lineTo(tx, railY + railH + 4);
     ctx.stroke();
 
-    // Fine scale ticks.
-    ctx.strokeStyle = 'rgba(61, 40, 27, 0.35)';
-    ctx.lineWidth = 1;
-    for (let bpm = BPM_MIN; bpm <= BPM_MAX; bpm += 10) {
+    // Rail ticks (minor every 5 BPM, medium every 10 BPM, labeled major every 20 BPM).
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (let bpm = BPM_MIN; bpm <= BPM_MAX; bpm += 5) {
       const x = railX + ((bpm - BPM_MIN) / (BPM_MAX - BPM_MIN)) * railW;
-      const major = bpm % 20 === 0;
+      const isMajor = bpm % 20 === 0;
+      const isMedium = !isMajor && bpm % 10 === 0;
+
+      ctx.strokeStyle = isMajor ? 'rgba(44, 29, 20, 0.7)' : isMedium ? 'rgba(61, 40, 27, 0.45)' : 'rgba(61, 40, 27, 0.25)';
+      ctx.lineWidth = isMajor ? 1.5 : 1;
       ctx.beginPath();
       ctx.moveTo(x, railY + railH);
-      ctx.lineTo(x, railY + railH + (major ? 7 : 4));
+      ctx.lineTo(x, railY + railH + (isMajor ? 9 : isMedium ? 6 : 3.5));
       ctx.stroke();
+
+      if (isMajor) {
+        ctx.font = `700 9.5px ${FONTS.ui}`;
+        ctx.fillStyle = PALETTE.brownSoft;
+        ctx.fillText(String(bpm), x, railY + railH + 11);
+      }
     }
+    ctx.textBaseline = 'middle';
+
+    // Subtle 70 BPM starting handle notch above the rail.
+    const startNorm = (BPM_START_HANDLE - BPM_MIN) / (BPM_MAX - BPM_MIN);
+    const startX = railX + startNorm * railW;
+    ctx.strokeStyle = 'rgba(168, 45, 35, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(startX, railY - 5);
+    ctx.lineTo(startX, railY);
+    ctx.stroke();
 
     // Border.
     ctx.strokeStyle = PALETTE.brownInk;
@@ -2233,7 +2275,7 @@
     const ky = railY + railH / 2;
 
     ctx.fillStyle = run.inSync ? PALETTE.jade : PALETTE.red;
-    ctx.strokeStyle = PALETTE.creamTop;
+    ctx.strokeStyle = fineActive ? PALETTE.goldLight : PALETTE.creamTop;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(kx, ky - 17);

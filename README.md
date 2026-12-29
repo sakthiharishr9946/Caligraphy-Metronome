@@ -20,7 +20,8 @@ A 2D rhythm-racing game built with **HTML, CSS, vanilla JavaScript, and HTML5 Ca
 
 | Action | Input |
 | --- | --- |
-| Adjust BPM | `A` / `D`, `Left` / `Right`, or drag/click the **Tempo Rail** |
+| Adjust BPM (110 BPM/s) | `A` / `D`, `Left` / `Right`, or drag/click the **40–200 BPM Tempo Rail** (starts at 70 BPM) |
+| Fine BPM Adjust (3× finer) | Hold `Shift` or `Space` while adjusting BPM |
 | Switch Lanes | `W` / `S`, `Up` / `Down`, or tap a lane |
 | Pause / Resume | `P`, `Esc`, or top-right `II` button |
 | Quick Retry | `R` |
