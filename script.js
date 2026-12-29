@@ -294,8 +294,8 @@
       tolerance: 14,
       pressureUp: 6,
       pressureDown: 10,
-      blotDamage: 16,
-      obstacleSpacing: 340,
+      blotDamage: 22,
+      obstacleSpacing: 460,
       moveChance: 0,
       greatChance: 0,
       blotSpeedBonus: 0,
@@ -320,8 +320,8 @@
       tolerance: 10,
       pressureUp: 9,
       pressureDown: 10,
-      blotDamage: 19,
-      obstacleSpacing: 315,
+      blotDamage: 22,
+      obstacleSpacing: 380,
       moveChance: 0.48,
       greatChance: 0.12,
       blotSpeedBonus: 18,
@@ -347,7 +347,7 @@
       pressureUp: 11,
       pressureDown: 10,
       blotDamage: 22,
-      obstacleSpacing: 270,
+      obstacleSpacing: 315,
       moveChance: 0.36,
       greatChance: 0.34,
       blotSpeedBonus: 28,
@@ -372,8 +372,8 @@
       tolerance: 8,
       pressureUp: 16,
       pressureDown: 8,
-      blotDamage: 24,
-      obstacleSpacing: 255,
+      blotDamage: 26,
+      obstacleSpacing: 265,
       moveChance: 0.42,
       greatChance: 0.25,
       blotSpeedBonus: 92,
@@ -398,8 +398,8 @@
       tolerance: 7,
       pressureUp: 19,
       pressureDown: 7,
-      blotDamage: 26,
-      obstacleSpacing: 240,
+      blotDamage: 30,
+      obstacleSpacing: 225,
       moveChance: 0.55,
       greatChance: 0.32,
       blotSpeedBonus: 105,
@@ -681,14 +681,15 @@
       const safeLane = clamp(prevSafeLane + step, 0, race.lanes - 1);
       prevSafeLane = safeLane;
 
-      // Determine how many blots to place in this slice (always <= lanes - 1).
+      // Determine how many blots to place in this row (ALWAYS <= lanes - 1 so >= 1 lane is free).
       const maxBlots = race.lanes - 1;
       let blotCount = 1;
-      if (race.lanes >= 3 && rand() < 0.38 + race.id * 0.08) {
-        blotCount = 2;
-      }
-      if (race.lanes >= 4 && rand() < 0.35) {
-        blotCount = 3;
+      if (race.lanes === 3) {
+        const twoChance = race.id === 3 ? 0.65 : 0.82;
+        blotCount = rand() < twoChance ? 2 : 1;
+      } else if (race.lanes >= 4) {
+        const r = rand();
+        blotCount = r < 0.55 ? 3 : r < 0.92 ? 2 : 1;
       }
       blotCount = clamp(blotCount, 1, maxBlots);
 
@@ -715,8 +716,9 @@
 
         entities.push({
           id: `blot_${wave}_${b}`,
+          row: wave,
           type: 'blot',
-          x: cursor + (rand() - 0.5) * 44,
+          x: cursor + (rand() - 0.5) * 18,
           lane,
           yOffset: 0,
           baseRadius,
@@ -801,6 +803,7 @@
       sealsCollected: 0,
       blotsHit: 0,
       invulnTimer: 0,
+      hitSlowTimer: 0,
       hitFlash: 0,
       shakeTimer: 0,
       shakeMag: 0,
@@ -816,6 +819,7 @@
       entities: generateRaceEntities(race),
       particles: [],
       popups: [],
+      splashes: [],
       trail: [],
       failReason: '',
     };
@@ -1323,18 +1327,20 @@
     run.elapsed += dt;
     run.timeLeft = Math.max(0, run.timeLeft - dt);
     if (run.invulnTimer > 0) run.invulnTimer = Math.max(0, run.invulnTimer - dt);
+    if (run.hitSlowTimer > 0) run.hitSlowTimer = Math.max(0, run.hitSlowTimer - dt);
     if (run.hitFlash > 0) run.hitFlash = Math.max(0, run.hitFlash - dt);
     if (run.shakeTimer > 0) run.shakeTimer = Math.max(0, run.shakeTimer - dt);
 
     // Four-tier sync physics: perfect / in_sync / close / off_beat.
-    // Speed eases down to 40% of race speed when off-beat.
+    // Speed eases down to 40% of race speed when off-beat, or stays slowed during 0.8s blot hit recovery.
+    const slowCap = run.hitSlowTimer > 0 ? race.syncSpeed * 0.45 : Infinity;
     if (syncGrade === 'perfect') {
       run.offSyncGrace = 0;
       run.perfectTime += dt;
       run.syncTime += dt;
       run.syncStreak += dt * 1.15;
       run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.0), 1, 4);
-      run.speed = lerp(run.speed, race.syncSpeed, clamp(dt * 5.0, 0, 1));
+      run.speed = lerp(run.speed, Math.min(race.syncSpeed, slowCap), clamp(dt * 5.0, 0, 1));
       run.pressure = Math.max(0, run.pressure - race.pressureDown * 1.25 * dt);
       run.score += 82 * run.multiplier * dt;
     } else if (syncGrade === 'in_sync') {
@@ -1342,13 +1348,13 @@
       run.syncTime += dt;
       run.syncStreak += dt;
       run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.2), 1, 4);
-      run.speed = lerp(run.speed, race.syncSpeed * 0.94, clamp(dt * 4.5, 0, 1));
+      run.speed = lerp(run.speed, Math.min(race.syncSpeed * 0.94, slowCap), clamp(dt * 4.5, 0, 1));
       run.pressure = Math.max(0, run.pressure - race.pressureDown * dt);
       run.score += 65 * run.multiplier * dt;
     } else if (syncGrade === 'close') {
       // Close keeps pressure stable (neither cooling nor rising).
       run.offSyncGrace += dt * 0.4;
-      run.speed = lerp(run.speed, race.syncSpeed * 0.72, clamp(dt * 4.0, 0, 1));
+      run.speed = lerp(run.speed, Math.min(race.syncSpeed * 0.72, slowCap), clamp(dt * 4.0, 0, 1));
       run.score += 32 * run.multiplier * dt;
     } else {
       run.offSyncGrace += dt;
@@ -1358,7 +1364,7 @@
       }
       const offBeatSpeed = race.syncSpeed * 0.4;
       const missRatio = clamp((bpmDiff - race.tolerance * 2) / 36, 0, 1);
-      run.speed = lerp(run.speed, offBeatSpeed, clamp(dt * 3.8, 0, 1));
+      run.speed = lerp(run.speed, Math.min(offBeatSpeed, slowCap), clamp(dt * 3.8, 0, 1));
       run.pressure = Math.min(100, run.pressure + race.pressureUp * (0.75 + missRatio * 0.75) * dt);
       run.score += 10 * dt;
     }
@@ -1415,16 +1421,25 @@
             ent.hit = true;
             run.blotsHit += 1;
             run.pressure = Math.min(100, run.pressure + race.blotDamage);
-            run.speed = Math.max(race.slowSpeed * 0.78, run.speed * 0.56);
+            run.hitSlowTimer = 0.8;
+            run.speed = Math.max(race.slowSpeed * 0.75, run.speed * 0.45);
             run.syncStreak = 0;
             run.multiplier = 1;
-            run.invulnTimer = 0.72;
-            run.hitFlash = 0.34;
-            run.shakeTimer = 0.28;
-            run.shakeMag = 6.5;
+            run.invulnTimer = 1.4;
+            run.hitFlash = 0.38;
+            run.shakeTimer = 0.36;
+            run.shakeMag = 8.5;
+            run.splashes.push({
+              x: screenX,
+              y: entityY,
+              radius: ent.baseRadius * 1.85,
+              seed: Math.floor(Math.random() * 100000),
+              life: 0.68,
+              maxLife: 0.68,
+            });
             sound.blotHit();
-            spawnParticles(screenX, entityY, PALETTE.brownDark, 14, 55, 190, 3, 7);
-            addPopup(LAYOUT.sledX + 10, sledY - 26, 'BLOT!', PALETTE.redBright, 1.15);
+            spawnParticles(screenX, entityY, PALETTE.brownDark, 22, 65, 230, 3, 8.5);
+            addPopup(LAYOUT.sledX + 10, sledY - 26, `BLOT +${race.blotDamage}!`, PALETTE.redBright, 1.18);
           }
         }
       } else {
@@ -1477,6 +1492,12 @@
       p.vy += 180 * dt;
       p.life -= dt;
       if (p.life <= 0) run.particles.splice(i, 1);
+    }
+    for (let i = run.splashes.length - 1; i >= 0; i -= 1) {
+      const sp = run.splashes[i];
+      sp.x -= (run.speed * 0.35) * dt;
+      sp.life -= dt;
+      if (sp.life <= 0) run.splashes.splice(i, 1);
     }
     for (let i = run.popups.length - 1; i >= 0; i -= 1) {
       const pop = run.popups[i];
@@ -2861,6 +2882,16 @@
       ctx.strokeText(pop.text, pop.x, pop.y);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    }
+
+    // Ink splash decals left on hit.
+    for (let i = 0; i < run.splashes.length; i += 1) {
+      const sp = run.splashes[i];
+      const spAlpha = clamp(sp.life / sp.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = spAlpha * 0.65;
+      drawInkBlot(sp.x, sp.y, sp.radius * (1.1 - spAlpha * 0.2), sp.seed, false, false, false);
       ctx.restore();
     }
 
