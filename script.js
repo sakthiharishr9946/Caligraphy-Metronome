@@ -297,6 +297,7 @@
       blotDamage: 22,
       obstacleSpacing: 460,
       moveChance: 0,
+      hopFreq: 0,
       greatChance: 0,
       blotSpeedBonus: 0,
       seed: 11,
@@ -322,7 +323,8 @@
       pressureDown: 10,
       blotDamage: 22,
       obstacleSpacing: 380,
-      moveChance: 0.48,
+      moveChance: 0.42,
+      hopFreq: 0.52,
       greatChance: 0.12,
       blotSpeedBonus: 18,
       seed: 23,
@@ -348,7 +350,8 @@
       pressureDown: 10,
       blotDamage: 22,
       obstacleSpacing: 315,
-      moveChance: 0.36,
+      moveChance: 0.48,
+      hopFreq: 0.72,
       greatChance: 0.34,
       blotSpeedBonus: 28,
       seed: 37,
@@ -374,7 +377,8 @@
       pressureDown: 8,
       blotDamage: 26,
       obstacleSpacing: 265,
-      moveChance: 0.42,
+      moveChance: 0.56,
+      hopFreq: 0.94,
       greatChance: 0.25,
       blotSpeedBonus: 92,
       seed: 53,
@@ -400,7 +404,8 @@
       pressureDown: 7,
       blotDamage: 30,
       obstacleSpacing: 225,
-      moveChance: 0.55,
+      moveChance: 0.65,
+      hopFreq: 1.18,
       greatChance: 0.32,
       blotSpeedBonus: 105,
       seed: 71,
@@ -708,11 +713,14 @@
       for (let b = 0; b < blotCount; b += 1) {
         const lane = candidateLanes[b];
         const isGreat = rand() < race.greatChance;
-        const isMoving = rand() < race.moveChance;
+        // Moving blots appear strictly from level 2 onward.
+        const isMoving = race.id >= 2 && rand() < race.moveChance;
         const baseRadius = isGreat
           ? clamp(laneHeight * 0.34, 20, 32)
           : clamp(laneHeight * 0.24, 15, 24);
         const speedOffset = race.blotSpeedBonus > 0 ? rand() * race.blotSpeedBonus : 0;
+        const hopInterval = isMoving ? 1 / Math.max(0.25, race.hopFreq * (0.9 + rand() * 0.22)) : 0;
+        const initialDir = lane === 0 ? 1 : lane === race.lanes - 1 ? -1 : rand() < 0.5 ? -1 : 1;
 
         entities.push({
           id: `blot_${wave}_${b}`,
@@ -720,13 +728,16 @@
           type: 'blot',
           x: cursor + (rand() - 0.5) * 18,
           lane,
+          fromLane: lane,
+          targetLane: lane,
+          hopDir: initialDir,
+          hopInterval,
+          hopTimer: isMoving ? hopInterval * (0.35 + rand() * 0.55) : 0,
+          hopAnim: 0,
           yOffset: 0,
           baseRadius,
           isGreat,
           isMoving,
-          moveAmp: isMoving ? Math.min(laneHeight * 0.23, 22) : 0,
-          moveFreq: isMoving ? 1.8 + rand() * 1.4 : 0,
-          movePhase: rand() * Math.PI * 2,
           speedOffset,
           seed: Math.floor(rand() * 100000),
           hit: false,
@@ -734,37 +745,61 @@
         });
       }
 
-      // Place an ink drop or gold seal along the safe lane to reward smooth routing.
-      const collectibleX = cursor + (rand() - 0.5) * 40;
-      const isGoldSeal = wave % 4 === 0 || (race.id >= 3 && rand() < 0.24);
-      entities.push({
-        id: `col_${wave}`,
-        type: isGoldSeal ? 'seal' : 'drop',
-        x: collectibleX,
-        lane: safeLane,
-        yOffset: 0,
-        baseRadius: isGoldSeal ? 17 : 13,
-        seed: Math.floor(rand() * 100000),
-        phase: rand() * Math.PI * 2,
-        collected: false,
-        hit: false,
-      });
-
-      // Occasional bonus ink drop between waves for flow and score building.
-      if (wave % 2 === 1) {
-        const bonusLane = clamp(Math.floor(rand() * race.lanes), 0, race.lanes - 1);
+      // Place a rare gold seal or an ink-drop row (3 drops) along the safe lane.
+      const isGoldSeal = wave % 6 === 0 || (wave > 2 && rand() < 0.08);
+      if (isGoldSeal) {
         entities.push({
-          id: `bonus_${wave}`,
-          type: 'drop',
-          x: cursor + race.obstacleSpacing * 0.5,
-          lane: bonusLane,
+          id: `seal_${wave}`,
+          type: 'seal',
+          x: cursor + (rand() - 0.5) * 24,
+          lane: safeLane,
           yOffset: 0,
-          baseRadius: 12,
+          baseRadius: 17,
           seed: Math.floor(rand() * 100000),
           phase: rand() * Math.PI * 2,
           collected: false,
           hit: false,
         });
+      } else {
+        const dropCount = 3;
+        const dropStep = 44;
+        const startX = cursor - ((dropCount - 1) * dropStep) / 2;
+        for (let d = 0; d < dropCount; d += 1) {
+          entities.push({
+            id: `drop_${wave}_${d}`,
+            row: wave,
+            type: 'drop',
+            x: startX + d * dropStep,
+            lane: safeLane,
+            yOffset: 0,
+            baseRadius: 12,
+            seed: Math.floor(rand() * 100000),
+            phase: rand() * Math.PI * 2 + d * 0.45,
+            collected: false,
+            hit: false,
+          });
+        }
+      }
+
+      // Occasional mid-gap ink-drop row for rhythmic flow and cooling recovery.
+      if (wave % 2 === 1 && cursor + race.obstacleSpacing * 0.55 < race.length - 420) {
+        const bonusLane = clamp(safeLane + (rand() < 0.5 ? 0 : rand() < 0.5 ? -1 : 1), 0, race.lanes - 1);
+        const midX = cursor + race.obstacleSpacing * 0.48;
+        for (let d = 0; d < 2; d += 1) {
+          entities.push({
+            id: `drop_mid_${wave}_${d}`,
+            row: wave,
+            type: 'drop',
+            x: midX + (d - 0.5) * 44,
+            lane: bonusLane,
+            yOffset: 0,
+            baseRadius: 11.5,
+            seed: Math.floor(rand() * 100000),
+            phase: rand() * Math.PI * 2 + d * 0.5,
+            collected: false,
+            hit: false,
+          });
+        }
       }
 
       const jitter = (rand() - 0.45) * 65;
@@ -1402,8 +1437,35 @@
 
       if (ent.type === 'blot') {
         if (ent.speedOffset > 0) ent.x -= ent.speedOffset * dt;
-        if (ent.isMoving) {
-          ent.yOffset = Math.sin(run.elapsed * ent.moveFreq + ent.movePhase) * ent.moveAmp;
+        if (ent.isMoving && race.lanes >= 2) {
+          // Smooth visual settle after each lane hop.
+          if (ent.hopAnim > 0) {
+            ent.hopAnim = Math.max(0, ent.hopAnim - dt * 4.2);
+            const hopEase = 1 - ent.hopAnim;
+            const visualLane = lerp(ent.fromLane, ent.lane, hopEase * hopEase * (3 - 2 * hopEase));
+            ent.yOffset = (visualLane - ent.lane) * laneHeight;
+          } else {
+            ent.yOffset = 0;
+          }
+
+          // Count down to next lane hop (telegraph warning arrow shows during final 0.5s).
+          ent.hopTimer -= dt;
+          if (ent.hopTimer <= 0) {
+            let nextDir = ent.hopDir;
+            let nextLane = ent.lane + nextDir;
+            if (nextLane < 0 || nextLane >= race.lanes) {
+              nextDir = -nextDir;
+              nextLane = clamp(ent.lane + nextDir, 0, race.lanes - 1);
+            }
+            ent.fromLane = ent.lane;
+            ent.lane = nextLane;
+            ent.hopAnim = 1.0;
+            // Pick upcoming hop direction so the next warning arrow always points in-bounds.
+            if (ent.lane === 0) ent.hopDir = 1;
+            else if (ent.lane === race.lanes - 1) ent.hopDir = -1;
+            else ent.hopDir = nextDir;
+            ent.hopTimer = ent.hopInterval;
+          }
         }
       }
 
@@ -1448,20 +1510,20 @@
           ent.collected = true;
           if (ent.type === 'seal') {
             run.sealsCollected += 1;
-            const pts = 250 * run.multiplier;
+            const pts = 250;
             run.score += pts;
-            run.pressure = Math.max(0, run.pressure - 12);
+            run.pressure = Math.max(0, run.pressure - 15);
             sound.collect(true);
-            spawnParticles(screenX, entityY, PALETTE.goldLight, 14, 48, 175, 2.5, 6);
-            addPopup(screenX, entityY - 18, `SEAL +${pts}`, PALETTE.gold, 1.12);
+            spawnParticles(screenX, entityY, PALETTE.goldLight, 16, 48, 175, 2.5, 6);
+            addPopup(screenX, entityY - 18, 'SEAL +250 (-15P)', PALETTE.gold, 1.12);
           } else {
             run.dropsCollected += 1;
-            const pts = 90 * run.multiplier;
+            const pts = 100;
             run.score += pts;
-            run.pressure = Math.max(0, run.pressure - 5);
+            run.pressure = Math.max(0, run.pressure - 3);
             sound.collect(false);
             spawnParticles(screenX, entityY, PALETTE.brownInk, 8, 35, 120, 2, 4.5);
-            addPopup(screenX, entityY - 14, `+${pts}`, PALETTE.brownDark, 0.96);
+            addPopup(screenX, entityY - 14, '+100 (-3P)', PALETTE.brownDark, 0.96);
           }
         }
       }
@@ -2047,21 +2109,39 @@
     ctx.restore();
   }
 
-  function drawInkBlot(x, y, radius, seed, isGreat, isMoving, hit) {
+  function drawInkBlot(x, y, radius, seed, isGreat, isMoving, hit, hopDir = 0, hopWarning = 0) {
     const rand = createSeededRandom(seed);
     ctx.save();
     ctx.translate(x, y);
     if (hit) ctx.globalAlpha = 0.42;
 
-    // Motion smear halo for moving blots.
+    // Motion smear halo + pulsing lane-hop warning arrow for moving blots.
     if (isMoving) {
-      ctx.strokeStyle = 'rgba(168, 45, 35, 0.35)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = hopWarning > 0 ? 'rgba(200, 65, 50, 0.85)' : 'rgba(168, 45, 35, 0.4)';
+      ctx.lineWidth = hopWarning > 0 ? 2.4 : 1.8;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, radius + 6 + hopWarning * 4, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      if (hopDir !== 0) {
+        const dir = hopDir > 0 ? 1 : -1;
+        const ay = dir * (radius + 14 + hopWarning * 3);
+        ctx.save();
+        ctx.globalAlpha = hit ? 0.25 : 0.45 + hopWarning * 0.55;
+        ctx.fillStyle = hopWarning > 0.35 ? PALETTE.redBright : PALETTE.red;
+        ctx.strokeStyle = PALETTE.creamTop;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, ay + dir * 7);
+        ctx.lineTo(-7, ay - dir * 3);
+        ctx.lineTo(7, ay - dir * 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     ctx.fillStyle = isGreat ? '#1d120c' : PALETTE.brownDark;
@@ -2812,7 +2892,7 @@
 
     ctx.save();
     if (run.shakeTimer > 0) {
-      const mag = run.shakeMag * (run.shakeTimer / 0.28);
+      const mag = run.shakeMag * clamp(run.shakeTimer / 0.36, 0, 1);
       ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
     }
 
@@ -2845,7 +2925,21 @@
       if (sx < -70 || sx > CANVAS_WIDTH + 70) continue;
       const sy = centers[ent.lane] + ent.yOffset;
       if (ent.type === 'blot') {
-        drawInkBlot(sx, sy, ent.baseRadius, ent.seed, ent.isGreat, ent.isMoving, ent.hit);
+        const hopWarning =
+          ent.isMoving && ent.hopTimer <= 0.55
+            ? clamp(1 - ent.hopTimer / 0.55, 0, 1)
+            : 0;
+        drawInkBlot(
+          sx,
+          sy,
+          ent.baseRadius,
+          ent.seed,
+          ent.isGreat,
+          ent.isMoving,
+          ent.hit,
+          ent.hopDir,
+          hopWarning
+        );
       } else if (ent.type === 'seal') {
         drawGoldSeal(sx, sy, ent.baseRadius, ambientTime, ent.phase);
       } else {
