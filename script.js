@@ -55,7 +55,7 @@
     trackTop: 152,
     trackBottom: 428,
     trackHeight: 276,
-    sledX: 196,
+    sledX: 210,
     laneBadgeX: 16,
     laneBadgeW: 96,
     railX: 112,
@@ -806,7 +806,10 @@
       segmentFlash: 0,
       segmentBannerText: '',
       pendulumPhase: 0,
-      lastBeatCount: -1,
+      pendulumAngle: 0,
+      weightBpmPos: race.startBpm,
+      centerPulse: 0,
+      centerTicks: 0,
       trailTimer: 0,
       entities: generateRaceEntities(race),
       particles: [],
@@ -1251,9 +1254,16 @@
     // Smooth lane glide.
     run.lanePos = lerp(run.lanePos, run.lane, clamp(dt * 15, 0, 1));
 
-    // Metronome pendulum ticks at the player's current BPM.
+    // Smoothly slide the metronome rod weight and swing pendulum at current BPM.
+    run.weightBpmPos = lerp(run.weightBpmPos, run.bpm, clamp(dt * 12, 0, 1));
+    run.centerPulse = Math.max(0, run.centerPulse - dt * 3.6);
+
+    const prevSin = Math.sin(run.pendulumPhase);
     run.pendulumPhase += dt * (run.bpm / 60) * Math.PI;
-    const beatCount = Math.floor(run.pendulumPhase / Math.PI);
+    const currSin = Math.sin(run.pendulumPhase);
+    run.pendulumAngle = currSin * 0.62;
+    const crossedCenter = (prevSin < 0 && currSin >= 0) || (prevSin > 0 && currSin <= 0);
+
     const ratio = clamp(run.distance / race.length, 0, 1);
     const targetBpm = getLaneTargetBpm(race, ratio, run.lane);
     const bpmDiff = Math.abs(run.bpm - targetBpm);
@@ -1279,9 +1289,11 @@
 
     if (run.goBannerTimer > 0) run.goBannerTimer = Math.max(0, run.goBannerTimer - dt);
 
-    if (beatCount > run.lastBeatCount) {
-      run.lastBeatCount = beatCount;
-      sound.tick(inSync, beatCount % 4 === 0);
+    // Tick and pulse the target band precisely when the pendulum crosses center.
+    if (crossedCenter) {
+      run.centerTicks += 1;
+      run.centerPulse = 1.0;
+      sound.tick(inSync, run.centerTicks % 4 === 0);
     }
 
     // Detect tempo segment shift for clear visual callout.
@@ -1993,27 +2005,81 @@
     ctx.closePath();
     ctx.fill();
 
+    // Subtle vertical center-crossing guide & pulse line on the faceplate.
+    const pulse = run.centerPulse || 0;
+    ctx.strokeStyle = pulse > 0.08
+      ? (run.inSync ? `rgba(46, 111, 79, ${(0.35 + pulse * 0.65).toFixed(2)})` : `rgba(226, 188, 99, ${(0.35 + pulse * 0.65).toFixed(2)})`)
+      : 'rgba(122, 88, 63, 0.25)';
+    ctx.lineWidth = 1 + pulse * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -17);
+    ctx.lineTo(0, 11);
+    ctx.stroke();
+
+    // Small tick scale arcs inside the faceplate for authentic metronome craft.
+    ctx.strokeStyle = 'rgba(122, 88, 63, 0.35)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(0, 10, 20, -Math.PI * 0.72, -Math.PI * 0.28);
+    ctx.stroke();
+
+    // Center-crossing ring pulse emitted at pivot.
+    if (pulse > 0.04) {
+      ctx.save();
+      ctx.strokeStyle = run.inSync ? PALETTE.jade : PALETTE.goldLight;
+      ctx.globalAlpha = pulse * 0.8;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 10, 6 + (1 - pulse) * 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Live swinging pendulum arm synced to player's BPM.
-    const swing = Math.sin(run.pendulumPhase) * 0.62;
     ctx.save();
     ctx.translate(0, 10);
-    ctx.rotate(swing);
+    ctx.rotate(run.pendulumAngle);
     ctx.strokeStyle = PALETTE.brownDark;
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(0, -34);
+    ctx.lineTo(0, -35);
     ctx.stroke();
 
-    // Sliding weight position reflects current BPM visually!
-    const bpmNorm = (run.bpm - BPM_MIN) / (BPM_MAX - BPM_MIN);
-    const weightY = lerp(-28, -10, bpmNorm);
+    // Brass tip cap.
+    ctx.fillStyle = PALETTE.goldLight;
+    ctx.beginPath();
+    ctx.arc(0, -35, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Moving trapezoidal counterweight positioned along the rod by current BPM.
+    const bpmNorm = clamp((run.weightBpmPos - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
+    const weightY = lerp(-30, -9, bpmNorm);
     ctx.fillStyle = run.inSync ? PALETTE.goldLight : PALETTE.redBright;
     ctx.strokeStyle = PALETTE.brownDark;
     ctx.lineWidth = 1.4;
-    ctx.fillRect(-5, weightY - 3.5, 10, 7);
-    ctx.strokeRect(-5, weightY - 3.5, 10, 7);
+    ctx.beginPath();
+    ctx.moveTo(-6, weightY - 4);
+    ctx.lineTo(6, weightY - 4);
+    ctx.lineTo(4.5, weightY + 4);
+    ctx.lineTo(-4.5, weightY + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Fine gold collar pin on the weight.
+    ctx.fillStyle = PALETTE.creamTop;
+    ctx.fillRect(-1.5, weightY - 1.5, 3, 3);
     ctx.restore();
+
+    // Pivot rivet cap.
+    ctx.fillStyle = PALETTE.gold;
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 10, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -2205,30 +2271,50 @@
       }
     }
 
-    // Active lane golden tolerance band.
+    // Active lane golden tolerance band (pulses on every pendulum center crossing).
+    const pulse = run.centerPulse || 0;
     const activeTarget = getLaneTargetBpm(race, ratio, run.lane);
     const minNorm = clamp((activeTarget - race.tolerance - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
     const maxNorm = clamp((activeTarget + race.tolerance - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
     const zoneX = railX + minNorm * railW;
     const zoneW = (maxNorm - minNorm) * railW;
 
+    if (pulse > 0.03) {
+      const expand = pulse * 6;
+      ctx.save();
+      ctx.globalAlpha = pulse * 0.55;
+      ctx.fillStyle = run.inSync ? PALETTE.jade : PALETTE.goldLight;
+      ctx.fillRect(zoneX - expand, railY - expand * 0.7, zoneW + expand * 2, railH + expand * 1.4);
+      ctx.restore();
+    }
+
     const goldGrad = ctx.createLinearGradient(zoneX, railY, zoneX, railY + railH);
-    goldGrad.addColorStop(0, run.inSync ? 'rgba(242, 221, 164, 0.96)' : 'rgba(232, 198, 108, 0.86)');
-    goldGrad.addColorStop(1, run.inSync ? 'rgba(202, 152, 46, 0.88)' : 'rgba(190, 143, 48, 0.72)');
+    goldGrad.addColorStop(
+      0,
+      run.inSync
+        ? `rgba(246, 232, 184, ${(0.92 + pulse * 0.08).toFixed(2)})`
+        : `rgba(238, 206, 120, ${(0.82 + pulse * 0.16).toFixed(2)})`
+    );
+    goldGrad.addColorStop(
+      1,
+      run.inSync
+        ? `rgba(198, 154, 48, ${(0.86 + pulse * 0.14).toFixed(2)})`
+        : `rgba(190, 143, 48, ${(0.72 + pulse * 0.22).toFixed(2)})`
+    );
     ctx.fillStyle = goldGrad;
     ctx.fillRect(zoneX, railY, zoneW, railH);
-    ctx.strokeStyle = run.inSync ? PALETTE.jade : PALETTE.gold;
-    ctx.lineWidth = run.inSync ? 2.4 : 2;
+    ctx.strokeStyle = run.inSync ? PALETTE.jade : pulse > 0.35 ? PALETTE.goldLight : PALETTE.gold;
+    ctx.lineWidth = 2 + pulse * 1.6;
     ctx.strokeRect(zoneX, railY, zoneW, railH);
 
     // Exact target center tick inside gold tolerance band.
     const targetNorm = clamp((activeTarget - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
     const tx = railX + targetNorm * railW;
-    ctx.strokeStyle = PALETTE.brownDark;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = pulse > 0.25 && run.inSync ? PALETTE.jade : PALETTE.brownDark;
+    ctx.lineWidth = 2 + pulse * 1.2;
     ctx.beginPath();
-    ctx.moveTo(tx, railY - 4);
-    ctx.lineTo(tx, railY + railH + 4);
+    ctx.moveTo(tx, railY - 4 - pulse * 3);
+    ctx.lineTo(tx, railY + railH + 4 + pulse * 3);
     ctx.stroke();
 
     // Rail ticks (minor every 5 BPM, medium every 10 BPM, labeled major every 20 BPM).
