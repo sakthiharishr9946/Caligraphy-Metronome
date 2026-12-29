@@ -1080,10 +1080,10 @@
       if (dom.victoryStars) dom.victoryStars.innerHTML = starsHtml(stars);
       if (dom.victoryStats) {
         dom.victoryStats.innerHTML = buildStatsHtml([
-          { label: 'Finale Score', value: finalScore.toLocaleString() },
+          { label: 'Final Score', value: finalScore.toLocaleString() },
+          { label: 'Best Score', value: progress[race.id].bestScore.toLocaleString() },
           { label: 'Time + No-Hit', value: `+${timeBonus} / +${noHitBonus}` },
           { label: 'Total Stars', value: `${getTotalStars()} / ${RACES.length * 3}` },
-          { label: 'Hits / Time', value: `${run.blotsHit} / ${run.timeLeft.toFixed(1)}s` },
         ]);
       }
       if (dom.victorySummary) {
@@ -3249,6 +3249,33 @@
     drawTempoRail();
     if (gameState === STATES.PLAYING) {
       drawCountdownAndBanners();
+    } else if (gameState === STATES.VICTORY) {
+      drawVictoryPetals(ambientTime);
+    }
+  }
+
+  function drawVictoryPetals(time) {
+    const count = 38;
+    const colors = ['#f6cdd2', '#e2bc63', '#fdf2dc', '#d85f52'];
+    for (let i = 0; i < count; i += 1) {
+      const seed = i * 97 + 13;
+      const speed = 28 + (seed % 34);
+      const drift = Math.sin(time * (1.2 + (i % 5) * 0.22) + seed) * 24;
+      const x = ((seed * 37 + drift + time * (10 + (i % 4) * 6)) % (CANVAS_WIDTH + 60) + (CANVAS_WIDTH + 60)) % (CANVAS_WIDTH + 60) - 30;
+      const y = ((seed * 19 + time * speed) % (CANVAS_HEIGHT + 40)) - 20;
+      const rot = time * (0.9 + (i % 4) * 0.3) + seed;
+      const rx = 5 + (i % 4) * 1.6;
+      const ry = 3 + (i % 3) * 0.9;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
 
