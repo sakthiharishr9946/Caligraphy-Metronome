@@ -1253,8 +1253,8 @@
       run.bpm = clamp(run.bpm + bpmDir * rate * dt, BPM_MIN, BPM_MAX);
     }
 
-    // Smooth lane glide.
-    run.lanePos = lerp(run.lanePos, run.lane, clamp(dt * 15, 0, 1));
+    // Smooth frame-rate-independent lane glide (W/S or Up/Down).
+    run.lanePos = lerp(run.lanePos, run.lane, 1 - Math.exp(-16 * dt));
 
     // Smoothly slide the metronome rod weight and swing pendulum at current BPM.
     run.weightBpmPos = lerp(run.weightBpmPos, run.bpm, clamp(dt * 12, 0, 1));
@@ -1781,36 +1781,52 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Left-side lane target BPM badge during active race.
+      // Left-side lane tab (L1..L4) + dedicated target BPM badge during active race.
       if (gameState !== STATES.MENU) {
         const target = getLaneTargetBpm(race, ratio, i);
-        const bx = LAYOUT.laneBadgeX;
-        const bh = Math.min(44, platH - 6);
+        const bh = Math.min(42, platH - 6);
         const by = centers[i] - bh / 2;
+        const tabX = 12;
+        const tabW = 32;
+        const badgeX = 46;
+        const badgeW = 78;
 
-        ctx.fillStyle = isActive
-          ? activeGrade === 'perfect'
+        const accentColor =
+          activeGrade === 'perfect'
             ? PALETTE.gold
             : activeGrade === 'in_sync'
               ? PALETTE.jade
               : activeGrade === 'close'
                 ? '#b88422'
-                : PALETTE.red
-          : 'rgba(247, 238, 220, 0.94)';
-        ctx.strokeStyle = isActive ? PALETTE.brownDark : PALETTE.brownSoft;
+                : PALETTE.red;
+
+        // Lane tab (index marker protruding cleanly on the left).
+        ctx.fillStyle = isActive ? accentColor : 'rgba(61, 40, 27, 0.85)';
+        ctx.strokeStyle = isActive ? PALETTE.goldLight : PALETTE.brownSoft;
         ctx.lineWidth = 1.4;
-        ctx.fillRect(bx, by, LAYOUT.laneBadgeW, bh);
-        ctx.strokeRect(bx, by, LAYOUT.laneBadgeW, bh);
+        ctx.fillRect(tabX, by, tabW, bh);
+        ctx.strokeRect(tabX, by, tabW, bh);
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = isActive ? PALETTE.creamTop : PALETTE.brownDark;
-        ctx.font = `700 ${laneHeight < 75 ? 11 : 12}px ${FONTS.ui}`;
-        ctx.fillText(`L${i + 1} \u2022 ${target}`, bx + LAYOUT.laneBadgeW / 2, centers[i] - (bh >= 34 ? 6 : 0));
+        ctx.fillStyle = PALETTE.creamTop;
+        ctx.font = `400 ${bh < 32 ? 12 : 14}px ${FONTS.display}`;
+        ctx.fillText(`L${i + 1}`, tabX + tabW / 2, centers[i] + 0.5);
+
+        // Target BPM badge directly beside the lane tab.
+        ctx.fillStyle = isActive ? 'rgba(253, 248, 238, 0.98)' : 'rgba(247, 238, 220, 0.9)';
+        ctx.strokeStyle = isActive ? accentColor : PALETTE.brownSoft;
+        ctx.lineWidth = isActive ? 2 : 1.2;
+        ctx.fillRect(badgeX, by, badgeW, bh);
+        ctx.strokeRect(badgeX, by, badgeW, bh);
+
+        ctx.fillStyle = isActive ? accentColor : PALETTE.brownDark;
+        ctx.font = `700 ${bh < 32 ? 11 : 12.5}px ${FONTS.ui}`;
+        ctx.fillText(`${target} BPM`, badgeX + badgeW / 2, centers[i] - (bh >= 34 ? 5.5 : 0));
         if (bh >= 34) {
-          ctx.font = `500 9.5px ${FONTS.ui}`;
-          ctx.fillStyle = isActive ? PALETTE.goldPale : PALETTE.brownSoft;
-          ctx.fillText('TARGET BPM', bx + LAYOUT.laneBadgeW / 2, centers[i] + 9);
+          ctx.font = `700 8px ${FONTS.ui}`;
+          ctx.fillStyle = isActive ? PALETTE.brownSoft : 'rgba(98, 68, 48, 0.72)';
+          ctx.fillText(isActive ? 'ACTIVE TARGET' : 'LANE TARGET', badgeX + badgeW / 2, centers[i] + 9);
         }
       }
     }
@@ -1833,6 +1849,67 @@
     ctx.moveTo(0, LAYOUT.trackBottom + 3);
     ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackBottom + 3);
     ctx.stroke();
+  }
+
+  function drawNextTempoIndicator(race, ratio, distance) {
+    const segIdx = getSegmentIndex(race, ratio);
+    const hasNext = segIdx + 1 < race.segments.length;
+    const x = 16;
+    const y = 70;
+    const w = 266;
+    const h = 32;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(253, 248, 238, 0.92)';
+    ctx.strokeStyle = hasNext ? PALETTE.gold : PALETTE.red;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+
+    // Small left accent bar.
+    ctx.fillStyle = hasNext ? PALETTE.gold : PALETTE.red;
+    ctx.fillRect(x, y, 5, h);
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    if (hasNext) {
+      const currAt = race.segments[segIdx].at;
+      const nextSeg = race.segments[segIdx + 1];
+      const nextDist = Math.max(0, Math.round((race.length * nextSeg.at - distance) / 10));
+      const segProg = clamp((ratio - currAt) / Math.max(0.01, nextSeg.at - currAt), 0, 1);
+      const nextLabel =
+        race.tempoMode === 'shared'
+          ? `NEXT: ${nextSeg.tempos[0]} BPM`
+          : `NEXT: ${nextSeg.tempos.join(' / ')}`;
+
+      ctx.font = `700 10.5px ${FONTS.ui}`;
+      ctx.fillStyle = PALETTE.brownDark;
+      ctx.fillText(nextLabel, x + 12, y + 12);
+
+      ctx.textAlign = 'right';
+      ctx.font = `700 9.5px ${FONTS.ui}`;
+      ctx.fillStyle = PALETTE.red;
+      ctx.fillText(`${nextDist}m \u2192`, x + w - 10, y + 12);
+
+      // Progress strip toward the upcoming tempo gate.
+      ctx.fillStyle = 'rgba(61, 40, 27, 0.14)';
+      ctx.fillRect(x + 12, y + 22, w - 22, 4.5);
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillRect(x + 12, y + 22, (w - 22) * segProg, 4.5);
+    } else {
+      const rem = Math.max(0, Math.round((race.length - distance) / 10));
+      ctx.font = `700 10.5px ${FONTS.ui}`;
+      ctx.fillStyle = PALETTE.redDark;
+      ctx.fillText('FINAL SEGMENT \u2022 FINISH GATE', x + 12, y + 16);
+
+      ctx.textAlign = 'right';
+      ctx.font = `700 10px ${FONTS.ui}`;
+      ctx.fillStyle = PALETTE.brownSoft;
+      ctx.fillText(`${rem}m`, x + w - 10, y + 16);
+    }
+
+    ctx.restore();
   }
 
   function drawTempoGates(race, distance) {
@@ -2235,7 +2312,9 @@
 
     ctx.textBaseline = 'middle';
 
-    // 1. BPM readout
+    // 1. BPM readout, target BPM, sync label & signed error
+    const signedErr = Math.round(run.bpm - targetBpm);
+    const errText = signedErr === 0 ? '\u0394 0' : signedErr > 0 ? `\u0394 +${signedErr}` : `\u0394 ${signedErr}`;
     const gradeMeta =
       run.syncGrade === 'perfect'
         ? { label: 'PERFECT', color: PALETTE.gold }
@@ -2249,6 +2328,12 @@
     ctx.font = `700 9.5px ${FONTS.ui}`;
     ctx.fillStyle = PALETTE.brownSoft;
     ctx.fillText('BPM / TARGET', 16, 15);
+    ctx.textAlign = 'right';
+    ctx.font = `700 9.5px ${FONTS.ui}`;
+    ctx.fillStyle = gradeMeta.color;
+    ctx.fillText(errText, 162, 15);
+
+    ctx.textAlign = 'left';
     ctx.font = `400 21px ${FONTS.display}`;
     ctx.fillStyle = gradeMeta.color;
     ctx.fillText(`${Math.round(run.bpm)}`, 16, 37);
@@ -2452,13 +2537,33 @@
     ctx.fillText(`${BPM_MAX} BPM`, railX + railW + 14, railY + railH / 2);
 
     const fineActive = keys.shift || keys.space;
+    const activeTargetPreview = getLaneTargetBpm(race, ratio, run.lane);
+    const railErr = Math.round(run.bpm - activeTargetPreview);
+    const railErrLabel = railErr === 0 ? '\u0394 0' : railErr > 0 ? `\u0394 +${railErr}` : `\u0394 ${railErr}`;
+    const syncLabel =
+      run.syncGrade === 'perfect'
+        ? 'PERFECT'
+        : run.syncGrade === 'in_sync'
+          ? 'IN SYNC'
+          : run.syncGrade === 'close'
+            ? 'CLOSE'
+            : 'OFF-BEAT';
+    const syncColor =
+      run.syncGrade === 'perfect'
+        ? PALETTE.gold
+        : run.syncGrade === 'in_sync'
+          ? PALETTE.jade
+          : run.syncGrade === 'close'
+            ? '#b88422'
+            : PALETTE.red;
+
     ctx.textAlign = 'center';
-    ctx.font = `700 11px ${FONTS.ui}`;
+    ctx.font = `700 10.5px ${FONTS.ui}`;
     ctx.fillStyle = fineActive ? PALETTE.redDark : PALETTE.brownSoft;
     ctx.fillText(
       fineActive
-        ? 'TEMPO RAIL  \u2022  FINE ADJUST ACTIVE (1/3\u00D7 SPEED)'
-        : 'TEMPO RAIL  \u2022  A / D (\u2190 / \u2192) Slide Weight  \u2022  Hold Shift / Space for 3\u00D7 Fine Control',
+        ? `TARGET ${activeTargetPreview} BPM  \u2022  ${syncLabel} (${railErrLabel})  \u2022  FINE 1/3\u00D7`
+        : `TARGET ${activeTargetPreview} BPM  \u2022  ${syncLabel} (${railErrLabel})  \u2022  A/D or \u2190/\u2192  \u2022  Shift/Space = 3\u00D7 Fine`,
       CANVAS_WIDTH / 2,
       462
     );
@@ -2586,6 +2691,15 @@
     ctx.strokeStyle = PALETTE.brownDark;
     ctx.lineWidth = 1.2;
     ctx.stroke();
+
+    // Compact live BPM / error tag above the sliding handle.
+    const handleTag = `${Math.round(run.bpm)} (${railErrLabel})`;
+    ctx.font = `700 9px ${FONTS.ui}`;
+    ctx.fillStyle = syncColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(handleTag, kx, ky - 20);
+    ctx.textBaseline = 'middle';
   }
 
   function drawCountdownAndBanners() {
@@ -2759,6 +2873,7 @@
     ctx.restore();
 
     drawHud();
+    drawNextTempoIndicator(race, ratio, run.distance);
     drawTempoRail();
     if (gameState === STATES.PLAYING) {
       drawCountdownAndBanners();
