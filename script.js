@@ -1002,10 +1002,17 @@
     setState(STATES.MENU);
   }
 
-  function startRace(raceIndex) {
+  let lastLevelStartScore = 0;
+
+  function startRace(raceIndex, carryScore) {
     sound.unlock();
     currentRaceIndex = clamp(raceIndex, 0, RACES.length - 1);
+    if (typeof carryScore === 'number' && Number.isFinite(carryScore)) {
+      lastLevelStartScore = Math.max(0, Math.round(carryScore));
+    }
     run = createRunState(currentRaceIndex);
+    run.levelStartScore = lastLevelStartScore;
+    run.score = lastLevelStartScore;
     lastResult = null;
     setState(STATES.PLAYING);
   }
@@ -1303,7 +1310,7 @@
     const action = target.getAttribute('data-action');
     if (action === 'select-race') {
       const idx = Number(target.getAttribute('data-race-index'));
-      if (Number.isFinite(idx) && isRaceUnlocked(idx)) startRace(idx);
+      if (Number.isFinite(idx) && isRaceUnlocked(idx)) startRace(idx, 0);
     } else if (action === 'reset-progress') {
       const now = Date.now();
       if (now < resetArmedUntil) {
@@ -1316,16 +1323,19 @@
         updateResetButtonUi();
       }
     } else if (action === 'start-default') {
-      startRace(0);
+      startRace(0, 0);
     } else if (action === 'resume') {
       if (gameState === STATES.PAUSED) setState(STATES.PLAYING);
     } else if (action === 'retry') {
-      startRace(currentRaceIndex);
+      // Restore the score saved when this level began.
+      startRace(currentRaceIndex, lastLevelStartScore);
     } else if (action === 'next') {
-      if (currentRaceIndex + 1 < RACES.length) startRace(currentRaceIndex + 1);
-      else openMenu();
+      if (currentRaceIndex + 1 < RACES.length) {
+        const carry = lastResult ? lastResult.score : 0;
+        startRace(currentRaceIndex + 1, carry);
+      } else openMenu();
     } else if (action === 'restart-tour') {
-      startRace(0);
+      startRace(0, 0);
     } else if (action === 'menu') {
       openMenu();
     }
