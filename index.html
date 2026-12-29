@@ -52,6 +52,114 @@
             >
               Your browser does not support the HTML5 canvas element.
             </canvas>
+
+            <div id="overlayRoot" class="overlay-root" aria-live="polite">
+              <!-- Menu Overlay -->
+              <section
+                id="overlay-menu"
+                class="paper-overlay"
+                data-state="menu"
+                aria-label="Level selection menu"
+              >
+                <div class="overlay-panel overlay-panel--menu">
+                  <div class="overlay-header">
+                    <span class="seal-pill">Lantern Scroll</span>
+                    <h2 class="overlay-title">Caligraphy Metronome</h2>
+                    <p class="overlay-subtitle">slide the weight. Match the Cadence. Write the Lantern Scroll.</p>
+                  </div>
+                  <div id="levelGrid" class="level-grid" role="list" aria-label="Choose a race"></div>
+                  <div class="overlay-actions overlay-actions--menu">
+                    <div class="total-stars" id="menuTotalStars" aria-label="Total stars earned">0 / 15 ★</div>
+                    <button type="button" class="btn btn--primary" data-action="start-default">
+                      Start Race 1
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Paused Overlay -->
+              <section
+                id="overlay-paused"
+                class="paper-overlay"
+                data-state="paused"
+                aria-label="Game paused"
+                hidden
+              >
+                <div class="overlay-panel overlay-panel--compact">
+                  <span class="seal-pill">Paused</span>
+                  <h2 class="overlay-title">Brush Resting</h2>
+                  <p class="overlay-meta" id="pausedRaceLabel">Race 1 &bull; First Stroke</p>
+                  <div class="overlay-actions">
+                    <button type="button" class="btn btn--primary" data-action="resume">Resume</button>
+                    <button type="button" class="btn btn--secondary" data-action="retry">Retry</button>
+                    <button type="button" class="btn btn--ghost" data-action="menu">Levels</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Level Complete Overlay -->
+              <section
+                id="overlay-level_complete"
+                class="paper-overlay"
+                data-state="level_complete"
+                aria-label="Race complete"
+                hidden
+              >
+                <div class="overlay-panel">
+                  <span class="seal-pill seal-pill--gold">Scroll Finished</span>
+                  <h2 class="overlay-title" id="completeTitle">First Stroke</h2>
+                  <div class="stars-display" id="completeStars" aria-label="Stars earned"></div>
+                  <dl class="stats-grid" id="completeStats"></dl>
+                  <div class="overlay-actions">
+                    <button type="button" class="btn btn--primary" data-action="next">Next Race</button>
+                    <button type="button" class="btn btn--secondary" data-action="retry">Retry</button>
+                    <button type="button" class="btn btn--ghost" data-action="menu">Levels</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Game Over Overlay -->
+              <section
+                id="overlay-gameover"
+                class="paper-overlay"
+                data-state="gameover"
+                aria-label="Game over"
+                hidden
+              >
+                <div class="overlay-panel overlay-panel--compact">
+                  <span class="seal-pill seal-pill--danger" id="gameoverReasonBadge">Ink Overflow</span>
+                  <h2 class="overlay-title" id="gameoverTitle">Scroll Interrupted</h2>
+                  <p class="overlay-meta" id="gameoverMeta">Pressure reached 100%</p>
+                  <dl class="stats-grid stats-grid--compact" id="gameoverStats"></dl>
+                  <div class="overlay-actions">
+                    <button type="button" class="btn btn--primary" data-action="retry">Retry</button>
+                    <button type="button" class="btn btn--ghost" data-action="menu">Levels</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Victory Overlay -->
+              <section
+                id="overlay-victory"
+                class="paper-overlay"
+                data-state="victory"
+                aria-label="Final victory results"
+                hidden
+              >
+                <div class="overlay-panel overlay-panel--victory">
+                  <span class="seal-pill seal-pill--gold">Master Calligrapher</span>
+                  <h2 class="overlay-title">Lantern Scroll Complete</h2>
+                  <div class="stars-display" id="victoryStars" aria-label="Race 5 stars"></div>
+                  <dl class="stats-grid" id="victoryStats"></dl>
+                  <div class="victory-summary" id="victorySummary" aria-label="All five races summary"></div>
+                  <div class="overlay-actions">
+                    <button type="button" class="btn btn--primary" data-action="restart-tour">Play Again</button>
+                    <button type="button" class="btn btn--secondary" data-action="retry">Retry Finale</button>
+                    <button type="button" class="btn btn--ghost" data-action="menu">Levels</button>
+                  </div>
+                </div>
+              </section>
+            </div>
           </div>
           <div class="scroll-rod scroll-rod--right" aria-hidden="true"></div>
         </div>

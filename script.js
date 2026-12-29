@@ -5,73 +5,33 @@
   const CANVAS_HEIGHT = 540;
   const STORAGE_KEY = 'caligraphy_metronome_progress_v1';
 
+  const BPM_MIN = 60;
+  const BPM_MAX = 180;
+  const BPM_KEY_RATE = 58; // BPM per second while holding A/D or Left/Right
+
+  const STATES = Object.freeze({
+    MENU: 'menu',
+    PLAYING: 'playing',
+    PAUSED: 'paused',
+    LEVEL_COMPLETE: 'level_complete',
+    GAMEOVER: 'gameover',
+    VICTORY: 'victory',
+  });
+
   const FONTS = Object.freeze({
     display: '"Yuji Boku", "Palatino Linotype", "Book Antiqua", Georgia, serif',
     ui: '"Zen Maru Gothic", "Trebuchet MS", "Segoe UI", sans-serif',
   });
 
-  const GAME_META = Object.freeze({
-    title: 'Caligraphy Metronome',
-    subtitle: 'slide the weight. Match the Cadence. Write the Lantern Scroll.',
-    statusLabel: 'Paper Stage Ready \u2022 16:9 \u2022 960 \u00D7 540',
-  });
-
-  // Five-race blueprint kept ready for upcoming gameplay implementation.
-  const RACES = Object.freeze([
-    {
-      id: 1,
-      name: 'First Stroke',
-      lanes: 2,
-      tempoMode: 'shared',
-      tolerance: 'standard',
-      pressure: 'low',
-      obstacles: 'simple ink blots',
-    },
-    {
-      id: 2,
-      name: 'Two Hands Two Tempos',
-      lanes: 2,
-      tempoMode: 'separate',
-      tolerance: 'standard',
-      pressure: 'medium',
-      obstacles: 'moving ink blots',
-    },
-    {
-      id: 3,
-      name: 'The Great Blot',
-      lanes: 3,
-      tempoMode: 'separate',
-      tolerance: 'moderate',
-      pressure: 'medium',
-      obstacles: 'dense ink blots',
-    },
-    {
-      id: 4,
-      name: 'Midnight Cadence',
-      lanes: 3,
-      tempoMode: 'shared',
-      tolerance: 'moderate',
-      pressure: 'high',
-      obstacles: 'faster ink blots',
-    },
-    {
-      id: 5,
-      name: "The Master's Scroll",
-      lanes: 4,
-      tempoMode: 'separate',
-      tolerance: 'tight',
-      pressure: 'high',
-      obstacles: 'hardest ink blots',
-    },
-  ]);
-
-  // Cohesive brown / cream / red / gold palette matching style.css.
   const PALETTE = Object.freeze({
     creamTop: '#fdf8ee',
     creamMid: '#f4ead4',
     creamBottom: '#e5d4b3',
+    duskTop: '#e7dac2',
+    duskMid: '#cbb89c',
+    duskBottom: '#a68d70',
     paperFiber: 'rgba(122, 88, 63, 0.065)',
-    paperSpeck: 'rgba(61, 40, 27, 0.085)',
+    paperSpeck: 'rgba(61, 40, 27, 0.08)',
     brownDark: '#261810',
     brownInk: '#3d281b',
     brownSoft: '#624430',
@@ -79,19 +39,351 @@
     mistMid: 'rgba(85, 57, 39, 0.25)',
     mistNear: 'rgba(44, 29, 20, 0.36)',
     red: '#a82d23',
-    redSoft: 'rgba(168, 45, 35, 0.88)',
-    redGlow: 'rgba(200, 65, 50, 0.20)',
+    redBright: '#c84132',
+    redDark: '#7d1e17',
     gold: '#be8f30',
     goldLight: '#e2bc63',
-    goldBorder: 'rgba(190, 143, 48, 0.45)',
-    laneLine: 'rgba(85, 57, 39, 0.18)',
-    railBg: 'rgba(61, 40, 27, 0.12)',
-    railTick: 'rgba(61, 40, 27, 0.38)',
+    goldPale: '#f2dda4',
+    jade: '#2e6f4f',
   });
 
-  /**
-   * Deterministic pseudo-random generator for stable rice-paper texture.
-   */
+  // Track and HUD layout inside the 960x540 canvas.
+  const LAYOUT = Object.freeze({
+    hudHeight: 58,
+    trackTop: 152,
+    trackBottom: 428,
+    trackHeight: 276,
+    sledX: 196,
+    laneBadgeX: 16,
+    laneBadgeW: 96,
+    railX: 112,
+    railY: 484,
+    railW: 736,
+    railH: 20,
+    railHitTop: 452,
+    railHitBottom: 534,
+    audioBtn: { x: 850, y: 12, w: 36, h: 34 },
+    pauseBtn: { x: 896, y: 12, w: 46, h: 34 },
+  });
+
+  // Five-race blueprint matching the established design.
+  const RACES = Object.freeze([
+    {
+      id: 1,
+      name: 'First Stroke',
+      shortMeta: '2 Lanes \u2022 Shared BPM',
+      lanes: 2,
+      tempoMode: 'shared',
+      tolerance: 12,
+      pressureUp: 9.0,
+      pressureDown: 13.5,
+      blotDamage: 18,
+      baseSpeed: 215,
+      syncSpeed: 318,
+      slowSpeed: 132,
+      length: 9200,
+      timeLimit: 48,
+      obstacleSpacing: 340,
+      moveChance: 0,
+      greatChance: 0,
+      blotSpeedBonus: 0,
+      duskTheme: false,
+      startBpm: 96,
+      segments: [
+        { at: 0, tempos: [96, 96] },
+        { at: 0.36, tempos: [112, 112] },
+        { at: 0.72, tempos: [100, 100] },
+      ],
+      star2Score: 1900,
+      star3Score: 2900,
+      star2Sync: 50,
+      star3Sync: 72,
+    },
+    {
+      id: 2,
+      name: 'Two Hands Two Tempos',
+      shortMeta: '2 Lanes \u2022 Split \u2022 Moving',
+      lanes: 2,
+      tempoMode: 'separate',
+      tolerance: 11,
+      pressureUp: 11.5,
+      pressureDown: 12.5,
+      blotDamage: 20,
+      baseSpeed: 228,
+      syncSpeed: 336,
+      slowSpeed: 138,
+      length: 10800,
+      timeLimit: 52,
+      obstacleSpacing: 315,
+      moveChance: 0.48,
+      greatChance: 0.12,
+      blotSpeedBonus: 16,
+      duskTheme: false,
+      startBpm: 92,
+      segments: [
+        { at: 0, tempos: [90, 126] },
+        { at: 0.45, tempos: [104, 140] },
+        { at: 0.78, tempos: [84, 132] },
+      ],
+      star2Score: 2300,
+      star3Score: 3450,
+      star2Sync: 52,
+      star3Sync: 72,
+    },
+    {
+      id: 3,
+      name: 'The Great Blot',
+      shortMeta: '3 Lanes \u2022 Split \u2022 Dense',
+      lanes: 3,
+      tempoMode: 'separate',
+      tolerance: 9.5,
+      pressureUp: 13.0,
+      pressureDown: 12.0,
+      blotDamage: 22,
+      baseSpeed: 240,
+      syncSpeed: 356,
+      slowSpeed: 145,
+      length: 12400,
+      timeLimit: 56,
+      obstacleSpacing: 270,
+      moveChance: 0.36,
+      greatChance: 0.34,
+      blotSpeedBonus: 26,
+      duskTheme: false,
+      startBpm: 114,
+      segments: [
+        { at: 0, tempos: [84, 114, 144] },
+        { at: 0.42, tempos: [96, 126, 154] },
+        { at: 0.74, tempos: [80, 118, 148] },
+      ],
+      star2Score: 2900,
+      star3Score: 4200,
+      star2Sync: 52,
+      star3Sync: 74,
+    },
+    {
+      id: 4,
+      name: 'Midnight Cadence',
+      shortMeta: '3 Lanes \u2022 Fast \u2022 High Pressure',
+      lanes: 3,
+      tempoMode: 'shared',
+      tolerance: 8.5,
+      pressureUp: 17.5,
+      pressureDown: 13.0,
+      blotDamage: 24,
+      baseSpeed: 262,
+      syncSpeed: 392,
+      slowSpeed: 158,
+      length: 14000,
+      timeLimit: 56,
+      obstacleSpacing: 255,
+      moveChance: 0.42,
+      greatChance: 0.25,
+      blotSpeedBonus: 92,
+      duskTheme: true,
+      startBpm: 116,
+      segments: [
+        { at: 0, tempos: [116, 116, 116] },
+        { at: 0.28, tempos: [142, 142, 142] },
+        { at: 0.56, tempos: [104, 104, 104] },
+        { at: 0.80, tempos: [152, 152, 152] },
+      ],
+      star2Score: 3400,
+      star3Score: 4900,
+      star2Sync: 55,
+      star3Sync: 75,
+    },
+    {
+      id: 5,
+      name: "The Master's Scroll",
+      shortMeta: '4 Lanes \u2022 Tight Tolerance',
+      lanes: 4,
+      tempoMode: 'separate',
+      tolerance: 6.5,
+      pressureUp: 18.5,
+      pressureDown: 13.5,
+      blotDamage: 26,
+      baseSpeed: 274,
+      syncSpeed: 412,
+      slowSpeed: 162,
+      length: 16200,
+      timeLimit: 62,
+      obstacleSpacing: 240,
+      moveChance: 0.55,
+      greatChance: 0.32,
+      blotSpeedBonus: 105,
+      duskTheme: false,
+      startBpm: 108,
+      segments: [
+        { at: 0, tempos: [78, 108, 136, 162] },
+        { at: 0.36, tempos: [88, 120, 148, 170] },
+        { at: 0.70, tempos: [74, 102, 134, 166] },
+      ],
+      star2Score: 4000,
+      star3Score: 5700,
+      star2Sync: 56,
+      star3Sync: 76,
+    },
+  ]);
+
+  // DOM references
+  let canvas = null;
+  let ctx = null;
+  let overlayRoot = null;
+  let overlayPanels = {};
+  let dom = {};
+
+  // Single animation loop handle & timing
+  let rafId = null;
+  let lastTimestamp = 0;
+  let ambientTime = 0;
+  let ambientScroll = 0;
+
+  // Persistent progress
+  let progress = {};
+
+  // Core game state
+  let gameState = STATES.MENU;
+  let currentRaceIndex = 0;
+  let run = null;
+  let lastResult = null;
+  let listenersBound = false;
+
+  // Input state (managed by a single set of listeners)
+  const keys = {
+    left: false,
+    right: false,
+  };
+  let isDraggingRail = false;
+  let activePointerId = null;
+
+  // Lightweight optional Web Audio metronome synthesizer (no external files)
+  const sound = {
+    enabled: true,
+    ctx: null,
+    unlock() {
+      if (!this.enabled) return;
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+          this.ctx.resume().catch(() => {});
+        }
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      try {
+        this.ctx = new AudioCtx();
+      } catch {
+        this.ctx = null;
+      }
+    },
+    tick(inSync, isDownbeat) {
+      if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const freq = isDownbeat ? (inSync ? 740 : 520) : (inSync ? 560 : 410);
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.48, now + 0.045);
+        gain.gain.setValueAtTime(inSync ? 0.055 : 0.032, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      } catch {
+        // Ignore transient audio scheduling issues.
+      }
+    },
+    collect(isGold) {
+      if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(isGold ? 660 : 480, now);
+        osc.frequency.exponentialRampToValueAtTime(isGold ? 1046 : 720, now + (isGold ? 0.14 : 0.08));
+        gain.gain.setValueAtTime(isGold ? 0.08 : 0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + (isGold ? 0.18 : 0.1));
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + (isGold ? 0.2 : 0.12));
+      } catch {
+        // Ignore audio issues.
+      }
+    },
+    blotHit() {
+      if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + 0.16);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      } catch {
+        // Ignore audio issues.
+      }
+    },
+    countdownBeep(isGo) {
+      if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isGo ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(isGo ? 880 : 440, now);
+        gain.gain.setValueAtTime(0.075, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + (isGo ? 0.26 : 0.14));
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + (isGo ? 0.28 : 0.16));
+      } catch {
+        // Ignore audio issues.
+      }
+    },
+    fanfare() {
+      if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        try {
+          const now = this.ctx.currentTime + i * 0.085;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.07, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } catch {
+          // Ignore audio issues.
+        }
+      });
+    },
+  };
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
   function createSeededRandom(seed) {
     let state = seed >>> 0;
     return () => {
@@ -100,466 +392,1795 @@
     };
   }
 
-  function drawPaperBackground(ctx, width, height) {
-    const baseGrad = ctx.createLinearGradient(0, 0, 0, height);
-    baseGrad.addColorStop(0, PALETTE.creamTop);
-    baseGrad.addColorStop(0.55, PALETTE.creamMid);
-    baseGrad.addColorStop(1, PALETTE.creamBottom);
-    ctx.fillStyle = baseGrad;
-    ctx.fillRect(0, 0, width, height);
+  function loadProgress() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
 
-    // Warm cream vignette framing the scroll edges.
-    const vignette = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.48,
-      width * 0.22,
-      width * 0.5,
-      height * 0.5,
-      width * 0.62
+  function saveProgress() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    } catch {
+      // Ignore storage quota or sandbox restrictions.
+    }
+  }
+
+  function getRaceProgress(raceId) {
+    const entry = progress[raceId];
+    return {
+      bestScore: entry && Number.isFinite(entry.bestScore) ? entry.bestScore : 0,
+      stars: entry && Number.isFinite(entry.stars) ? entry.stars : 0,
+      bestSync: entry && Number.isFinite(entry.bestSync) ? entry.bestSync : 0,
+    };
+  }
+
+  function getTotalStars() {
+    return RACES.reduce((sum, race) => sum + getRaceProgress(race.id).stars, 0);
+  }
+
+  function getTotalBestScore() {
+    return RACES.reduce((sum, race) => sum + getRaceProgress(race.id).bestScore, 0);
+  }
+
+  function starsHtml(stars) {
+    let out = '';
+    for (let i = 1; i <= 3; i += 1) {
+      out += i <= stars ? '<span>\u2605</span>' : '<span class="star-empty">\u2605</span>';
+    }
+    return out;
+  }
+
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function getLaneMetrics(lanes) {
+    const laneHeight = LAYOUT.trackHeight / lanes;
+    const centers = [];
+    for (let i = 0; i < lanes; i += 1) {
+      centers.push(LAYOUT.trackTop + laneHeight * (i + 0.5));
+    }
+    return { laneHeight, centers };
+  }
+
+  function getSegmentIndex(race, ratio) {
+    let idx = 0;
+    for (let i = 0; i < race.segments.length; i += 1) {
+      if (ratio >= race.segments[i].at) idx = i;
+    }
+    return idx;
+  }
+
+  function getLaneTargetBpm(race, ratio, laneIndex) {
+    const seg = race.segments[getSegmentIndex(race, ratio)];
+    return seg.tempos[clamp(laneIndex, 0, seg.tempos.length - 1)];
+  }
+
+  /**
+   * Build deterministic, always-passable ink blots, ink drops, and gold seals for a race.
+   */
+  function generateRaceEntities(race) {
+    const rand = createSeededRandom(202600 + race.id * 7919);
+    const entities = [];
+    const { laneHeight } = getLaneMetrics(race.lanes);
+
+    let cursor = 680;
+    let wave = 0;
+    let prevSafeLane = Math.floor(race.lanes / 2);
+
+    while (cursor < race.length - 360) {
+      wave += 1;
+      // Pick a guaranteed safe lane adjacent or equal to previous safe lane for fairness.
+      const step = rand() < 0.34 ? 0 : rand() < 0.5 ? -1 : 1;
+      const safeLane = clamp(prevSafeLane + step, 0, race.lanes - 1);
+      prevSafeLane = safeLane;
+
+      // Determine how many blots to place in this slice (always <= lanes - 1).
+      const maxBlots = race.lanes - 1;
+      let blotCount = 1;
+      if (race.lanes >= 3 && rand() < 0.38 + race.id * 0.08) {
+        blotCount = 2;
+      }
+      if (race.lanes >= 4 && rand() < 0.35) {
+        blotCount = 3;
+      }
+      blotCount = clamp(blotCount, 1, maxBlots);
+
+      const candidateLanes = [];
+      for (let l = 0; l < race.lanes; l += 1) {
+        if (l !== safeLane) candidateLanes.push(l);
+      }
+      // Shuffle candidates deterministically.
+      for (let i = candidateLanes.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = candidateLanes[i];
+        candidateLanes[i] = candidateLanes[j];
+        candidateLanes[j] = tmp;
+      }
+
+      for (let b = 0; b < blotCount; b += 1) {
+        const lane = candidateLanes[b];
+        const isGreat = rand() < race.greatChance;
+        const isMoving = rand() < race.moveChance;
+        const baseRadius = isGreat
+          ? clamp(laneHeight * 0.34, 20, 32)
+          : clamp(laneHeight * 0.24, 15, 24);
+        const speedOffset = race.blotSpeedBonus > 0 ? rand() * race.blotSpeedBonus : 0;
+
+        entities.push({
+          id: `blot_${wave}_${b}`,
+          type: 'blot',
+          x: cursor + (rand() - 0.5) * 44,
+          lane,
+          yOffset: 0,
+          baseRadius,
+          isGreat,
+          isMoving,
+          moveAmp: isMoving ? Math.min(laneHeight * 0.23, 22) : 0,
+          moveFreq: isMoving ? 1.8 + rand() * 1.4 : 0,
+          movePhase: rand() * Math.PI * 2,
+          speedOffset,
+          seed: Math.floor(rand() * 100000),
+          hit: false,
+          collected: false,
+        });
+      }
+
+      // Place an ink drop or gold seal along the safe lane to reward smooth routing.
+      const collectibleX = cursor + (rand() - 0.5) * 40;
+      const isGoldSeal = wave % 4 === 0 || (race.id >= 3 && rand() < 0.24);
+      entities.push({
+        id: `col_${wave}`,
+        type: isGoldSeal ? 'seal' : 'drop',
+        x: collectibleX,
+        lane: safeLane,
+        yOffset: 0,
+        baseRadius: isGoldSeal ? 17 : 13,
+        seed: Math.floor(rand() * 100000),
+        phase: rand() * Math.PI * 2,
+        collected: false,
+        hit: false,
+      });
+
+      // Occasional bonus ink drop between waves for flow and score building.
+      if (wave % 2 === 1) {
+        const bonusLane = clamp(Math.floor(rand() * race.lanes), 0, race.lanes - 1);
+        entities.push({
+          id: `bonus_${wave}`,
+          type: 'drop',
+          x: cursor + race.obstacleSpacing * 0.5,
+          lane: bonusLane,
+          yOffset: 0,
+          baseRadius: 12,
+          seed: Math.floor(rand() * 100000),
+          phase: rand() * Math.PI * 2,
+          collected: false,
+          hit: false,
+        });
+      }
+
+      const jitter = (rand() - 0.45) * 65;
+      cursor += Math.max(195, race.obstacleSpacing + jitter);
+    }
+
+    return entities;
+  }
+
+  function createRunState(raceIndex) {
+    const race = RACES[clamp(raceIndex, 0, RACES.length - 1)];
+    const startLane = Math.floor(race.lanes / 2);
+    return {
+      race,
+      raceIndex: clamp(raceIndex, 0, RACES.length - 1),
+      distance: 0,
+      timeLeft: race.timeLimit,
+      elapsed: 0,
+      countdown: 3.0, // In-level 3-2-1 countdown
+      lastCountdownInt: 4,
+      goBannerTimer: 0,
+      pressure: 10,
+      score: 0,
+      bpm: race.startBpm,
+      lane: startLane,
+      lanePos: startLane,
+      speed: race.baseSpeed * 0.65,
+      inSync: false,
+      syncTime: 0,
+      syncStreak: 0,
+      offSyncGrace: 0,
+      multiplier: 1,
+      dropsCollected: 0,
+      sealsCollected: 0,
+      blotsHit: 0,
+      invulnTimer: 0,
+      hitFlash: 0,
+      shakeTimer: 0,
+      shakeMag: 0,
+      lastSegmentIdx: 0,
+      segmentFlash: 0,
+      segmentBannerText: '',
+      pendulumPhase: 0,
+      lastBeatCount: -1,
+      trailTimer: 0,
+      entities: generateRaceEntities(race),
+      particles: [],
+      popups: [],
+      trail: [],
+      failReason: '',
+    };
+  }
+
+  function addPopup(x, y, text, color, scale = 1) {
+    if (!run) return;
+    run.popups.push({
+      x,
+      y,
+      text,
+      color,
+      scale,
+      life: 0.78,
+      maxLife: 0.78,
+    });
+  }
+
+  function spawnParticles(x, y, color, count, speedMin, speedMax, sizeMin, sizeMax) {
+    if (!run) return;
+    for (let i = 0; i < count; i += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = speedMin + Math.random() * (speedMax - speedMin);
+      run.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - 20,
+        size: sizeMin + Math.random() * (sizeMax - sizeMin),
+        color,
+        life: 0.36 + Math.random() * 0.36,
+        maxLife: 0.72,
+      });
+    }
+  }
+
+  // ---- Overlay / UI Sync ----
+
+  function setState(nextState) {
+    gameState = nextState;
+    Object.entries(overlayPanels).forEach(([key, panel]) => {
+      if (!panel) return;
+      panel.hidden = key !== nextState;
+    });
+    if (nextState !== STATES.PLAYING) {
+      isDraggingRail = false;
+      activePointerId = null;
+      keys.left = false;
+      keys.right = false;
+    }
+  }
+
+  function renderMenuOverlay() {
+    if (!dom.levelGrid) return;
+    const html = RACES.map((race, idx) => {
+      const saved = getRaceProgress(race.id);
+      return `
+        <button
+          type="button"
+          class="level-card"
+          data-action="select-race"
+          data-race-index="${idx}"
+          aria-label="Race ${race.id}: ${escapeHtml(race.name)}"
+        >
+          <div class="level-card__top">
+            <span class="level-card__num">${race.id}</span>
+            <span class="level-card__stars">${starsHtml(saved.stars)}</span>
+          </div>
+          <div class="level-card__name">${escapeHtml(race.name)}</div>
+          <div class="level-card__meta">${escapeHtml(race.shortMeta)}</div>
+          <div class="level-card__best">${saved.bestScore > 0 ? `Best: ${saved.bestScore.toLocaleString()}` : 'Not raced yet'}</div>
+        </button>
+      `;
+    }).join('');
+    dom.levelGrid.innerHTML = html;
+
+    if (dom.menuTotalStars) {
+      dom.menuTotalStars.textContent = `${getTotalStars()} / ${RACES.length * 3} \u2605`;
+    }
+  }
+
+  function buildStatsHtml(items) {
+    return items
+      .map(
+        (item) =>
+          `<div class="stat-box"><dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(item.value)}</dd></div>`
+      )
+      .join('');
+  }
+
+  function openMenu() {
+    renderMenuOverlay();
+    setState(STATES.MENU);
+  }
+
+  function startRace(raceIndex) {
+    sound.unlock();
+    currentRaceIndex = clamp(raceIndex, 0, RACES.length - 1);
+    run = createRunState(currentRaceIndex);
+    lastResult = null;
+    setState(STATES.PLAYING);
+  }
+
+  function togglePause() {
+    if (gameState === STATES.PLAYING) {
+      if (dom.pausedRaceLabel && run) {
+        dom.pausedRaceLabel.textContent = `Race ${run.race.id} \u2022 ${run.race.name}`;
+      }
+      setState(STATES.PAUSED);
+    } else if (gameState === STATES.PAUSED) {
+      setState(STATES.PLAYING);
+    }
+  }
+
+  function finishRace() {
+    if (!run) return;
+    const race = run.race;
+    const finalScore = Math.round(
+      run.score + run.timeLeft * 25 + Math.max(0, 100 - run.pressure) * 6 + run.sealsCollected * 80
     );
-    vignette.addColorStop(0, 'rgba(255, 252, 242, 0.26)');
-    vignette.addColorStop(1, 'rgba(122, 88, 63, 0.22)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, width, height);
+    const syncPct = Math.round(
+      clamp((run.syncTime / Math.max(0.1, run.elapsed)) * 100, 0, 100)
+    );
 
-    // Subtle washi fibers and flecks.
-    const rand = createSeededRandom(20261229);
+    let stars = 1;
+    if (syncPct >= race.star2Sync || finalScore >= race.star2Score) stars = 2;
+    if (syncPct >= race.star3Sync && finalScore >= race.star3Score) stars = 3;
+    else if (syncPct >= race.star3Sync + 12) stars = 3;
+
+    const prev = getRaceProgress(race.id);
+    const isNewBest = finalScore > prev.bestScore;
+    progress[race.id] = {
+      bestScore: Math.max(prev.bestScore, finalScore),
+      stars: Math.max(prev.stars, stars),
+      bestSync: Math.max(prev.bestSync, syncPct),
+    };
+    saveProgress();
+
+    lastResult = {
+      race,
+      score: finalScore,
+      bestScore: progress[race.id].bestScore,
+      isNewBest,
+      stars,
+      syncPct,
+      timeLeft: run.timeLeft,
+      drops: run.dropsCollected,
+      seals: run.sealsCollected,
+      blotsHit: run.blotsHit,
+    };
+
+    sound.fanfare();
+
+    if (run.raceIndex === RACES.length - 1) {
+      if (dom.victoryStars) dom.victoryStars.innerHTML = starsHtml(stars);
+      if (dom.victoryStats) {
+        dom.victoryStats.innerHTML = buildStatsHtml([
+          { label: 'Finale Score', value: finalScore.toLocaleString() },
+          { label: 'Total Best', value: getTotalBestScore().toLocaleString() },
+          { label: 'Total Stars', value: `${getTotalStars()} / ${RACES.length * 3}` },
+          { label: 'Sync Rate', value: `${syncPct}%` },
+        ]);
+      }
+      if (dom.victorySummary) {
+        dom.victorySummary.innerHTML = RACES.map((r) => {
+          const entry = getRaceProgress(r.id);
+          return `
+            <div class="victory-race-chip">
+              <strong>${r.id}. ${escapeHtml(r.name)}</strong>
+              <span class="victory-race-chip__stars">${starsHtml(entry.stars)}</span>
+              <span>${entry.bestScore.toLocaleString()}</span>
+            </div>
+          `;
+        }).join('');
+      }
+      setState(STATES.VICTORY);
+    } else {
+      if (dom.completeTitle) dom.completeTitle.textContent = `${race.id}. ${race.name}`;
+      if (dom.completeStars) dom.completeStars.innerHTML = starsHtml(stars);
+      if (dom.completeStats) {
+        dom.completeStats.innerHTML = buildStatsHtml([
+          { label: 'Score', value: finalScore.toLocaleString() + (isNewBest ? ' \u2605' : '') },
+          { label: 'Best', value: progress[race.id].bestScore.toLocaleString() },
+          { label: 'Sync', value: `${syncPct}%` },
+          { label: 'Time Left', value: `${run.timeLeft.toFixed(1)}s` },
+        ]);
+      }
+      setState(STATES.LEVEL_COMPLETE);
+    }
+  }
+
+  function triggerGameOver(reason) {
+    if (!run) return;
+    run.failReason = reason;
+    const pct = Math.round(clamp((run.distance / run.race.length) * 100, 0, 100));
+    const finalScore = Math.round(run.score);
+    const saved = getRaceProgress(run.race.id);
+    if (finalScore > saved.bestScore) {
+      progress[run.race.id] = {
+        ...saved,
+        bestScore: finalScore,
+      };
+      saveProgress();
+    }
+
+    const isTime = reason === 'time';
+    if (dom.gameoverReasonBadge) {
+      dom.gameoverReasonBadge.textContent = isTime ? 'Time Expired' : 'Ink Overflow';
+    }
+    if (dom.gameoverTitle) {
+      dom.gameoverTitle.textContent = run.race.name;
+    }
+    if (dom.gameoverMeta) {
+      dom.gameoverMeta.textContent = isTime
+        ? 'The lantern scroll ran out of time before the finish gate.'
+        : 'Pressure overflowed from off-tempo riding or ink blot hits.';
+    }
+    if (dom.gameoverStats) {
+      dom.gameoverStats.innerHTML = buildStatsHtml([
+        { label: 'Progress', value: `${pct}%` },
+        { label: 'Score', value: finalScore.toLocaleString() },
+        { label: 'Best', value: getRaceProgress(run.race.id).bestScore.toLocaleString() },
+      ]);
+    }
+    setState(STATES.GAMEOVER);
+  }
+
+  // ---- Input Mapping (ONE set of listeners) ----
+
+  function getCanvasCoords(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = CANVAS_WIDTH / Math.max(1, rect.width);
+    const scaleY = CANVAS_HEIGHT / Math.max(1, rect.height);
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+    };
+  }
+
+  function isPointInRect(x, y, rect) {
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  }
+
+  function setBpmFromCanvasX(x) {
+    if (!run) return;
+    const ratio = clamp((x - LAYOUT.railX) / LAYOUT.railW, 0, 1);
+    run.bpm = Math.round(BPM_MIN + ratio * (BPM_MAX - BPM_MIN));
+  }
+
+  function switchLane(delta) {
+    if (!run || gameState !== STATES.PLAYING) return;
+    const next = clamp(run.lane + delta, 0, run.race.lanes - 1);
+    if (next !== run.lane) {
+      run.lane = next;
+    }
+  }
+
+  function onKeyDown(e) {
+    const code = e.code;
+    const isGameKey =
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'Space';
+    if (isGameKey) e.preventDefault();
+
+    sound.unlock();
+
+    if (code === 'KeyM' && !e.repeat) {
+      sound.enabled = !sound.enabled;
+      return;
+    }
+
+    if (gameState === STATES.PLAYING || gameState === STATES.PAUSED) {
+      if ((code === 'Escape' || code === 'KeyP') && !e.repeat) {
+        togglePause();
+        return;
+      }
+    }
+
+    if (gameState === STATES.PLAYING) {
+      if (code === 'KeyA' || code === 'ArrowLeft') keys.left = true;
+      if (code === 'KeyD' || code === 'ArrowRight') keys.right = true;
+      if ((code === 'KeyW' || code === 'ArrowUp') && !e.repeat) switchLane(-1);
+      if ((code === 'KeyS' || code === 'ArrowDown') && !e.repeat) switchLane(1);
+      if (code === 'KeyR' && !e.repeat) startRace(currentRaceIndex);
+      return;
+    }
+
+    if (gameState === STATES.PAUSED && code === 'KeyR' && !e.repeat) {
+      startRace(currentRaceIndex);
+      return;
+    }
+
+    if (gameState === STATES.LEVEL_COMPLETE && !e.repeat) {
+      if (code === 'Enter' || code === 'Space') startRace(currentRaceIndex + 1);
+      if (code === 'KeyR') startRace(currentRaceIndex);
+      return;
+    }
+
+    if (gameState === STATES.GAMEOVER && !e.repeat) {
+      if (code === 'Enter' || code === 'Space' || code === 'KeyR') startRace(currentRaceIndex);
+      return;
+    }
+
+    if (gameState === STATES.VICTORY && !e.repeat) {
+      if (code === 'Enter' || code === 'Space') startRace(0);
+      if (code === 'KeyR') startRace(RACES.length - 1);
+      return;
+    }
+
+    if (gameState === STATES.MENU && !e.repeat && (code === 'Enter' || code === 'Space')) {
+      startRace(currentRaceIndex);
+    }
+  }
+
+  function onKeyUp(e) {
+    const code = e.code;
+    if (code === 'KeyA' || code === 'ArrowLeft') keys.left = false;
+    if (code === 'KeyD' || code === 'ArrowRight') keys.right = false;
+  }
+
+  function onWindowBlur() {
+    keys.left = false;
+    keys.right = false;
+    isDraggingRail = false;
+    activePointerId = null;
+  }
+
+  function onCanvasPointerDown(e) {
+    if (gameState !== STATES.PLAYING || !run) return;
+    sound.unlock();
+    const pt = getCanvasCoords(e.clientX, e.clientY);
+
+    if (isPointInRect(pt.x, pt.y, LAYOUT.audioBtn)) {
+      sound.enabled = !sound.enabled;
+      return;
+    }
+    if (isPointInRect(pt.x, pt.y, LAYOUT.pauseBtn)) {
+      togglePause();
+      return;
+    }
+
+    if (
+      pt.x >= LAYOUT.railX - 24 &&
+      pt.x <= LAYOUT.railX + LAYOUT.railW + 24 &&
+      pt.y >= LAYOUT.railHitTop &&
+      pt.y <= LAYOUT.railHitBottom
+    ) {
+      isDraggingRail = true;
+      activePointerId = e.pointerId;
+      setBpmFromCanvasX(pt.x);
+      return;
+    }
+
+    // Direct lane tap inside the paper track area for responsive touch/mouse switching.
+    if (pt.y >= LAYOUT.trackTop && pt.y <= LAYOUT.trackBottom) {
+      const { laneHeight } = getLaneMetrics(run.race.lanes);
+      const tappedLane = clamp(Math.floor((pt.y - LAYOUT.trackTop) / laneHeight), 0, run.race.lanes - 1);
+      run.lane = tappedLane;
+    }
+  }
+
+  function onCanvasPointerMove(e) {
+    if (!isDraggingRail || gameState !== STATES.PLAYING || !run) return;
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    const pt = getCanvasCoords(e.clientX, e.clientY);
+    setBpmFromCanvasX(pt.x);
+  }
+
+  function onCanvasPointerUp(e) {
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    isDraggingRail = false;
+    activePointerId = null;
+  }
+
+  function onOverlayClick(e) {
+    const target = e.target.closest('[data-action]');
+    if (!target) return;
+    sound.unlock();
+    const action = target.getAttribute('data-action');
+    if (action === 'select-race') {
+      const idx = Number(target.getAttribute('data-race-index'));
+      if (Number.isFinite(idx)) startRace(idx);
+    } else if (action === 'start-default') {
+      startRace(0);
+    } else if (action === 'resume') {
+      if (gameState === STATES.PAUSED) setState(STATES.PLAYING);
+    } else if (action === 'retry') {
+      startRace(currentRaceIndex);
+    } else if (action === 'next') {
+      if (currentRaceIndex + 1 < RACES.length) startRace(currentRaceIndex + 1);
+      else openMenu();
+    } else if (action === 'restart-tour') {
+      startRace(0);
+    } else if (action === 'menu') {
+      openMenu();
+    }
+  }
+
+  function bindListeners() {
+    if (listenersBound) return;
+    listenersBound = true;
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    canvas.addEventListener('pointerdown', onCanvasPointerDown);
+    canvas.addEventListener('pointermove', onCanvasPointerMove);
+    window.addEventListener('pointerup', onCanvasPointerUp);
+    window.addEventListener('pointercancel', onCanvasPointerUp);
+    overlayRoot.addEventListener('click', onOverlayClick);
+  }
+
+  // ---- Simulation Step ----
+
+  function updatePlaying(dt) {
+    if (!run) return;
+    const race = run.race;
+
+    // Allow player to slide BPM weight even during the 3-2-1 countdown.
+    const bpmDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (bpmDir !== 0 && !isDraggingRail) {
+      run.bpm = clamp(run.bpm + bpmDir * BPM_KEY_RATE * dt, BPM_MIN, BPM_MAX);
+    }
+
+    // Smooth lane glide.
+    run.lanePos = lerp(run.lanePos, run.lane, clamp(dt * 15, 0, 1));
+
+    // Metronome pendulum ticks at the player's current BPM.
+    run.pendulumPhase += dt * (run.bpm / 60) * Math.PI;
+    const beatCount = Math.floor(run.pendulumPhase / Math.PI);
+    const ratio = clamp(run.distance / race.length, 0, 1);
+    const targetBpm = getLaneTargetBpm(race, ratio, run.lane);
+    const bpmDiff = Math.abs(run.bpm - targetBpm);
+    const inSync = bpmDiff <= race.tolerance;
+    run.inSync = inSync;
+
+    // In-level countdown (3 -> 2 -> 1 -> GO!) before timers & hazards engage.
+    if (run.countdown > 0) {
+      run.countdown -= dt;
+      const ceilNum = Math.ceil(Math.max(0, run.countdown));
+      if (ceilNum < run.lastCountdownInt && ceilNum >= 1) {
+        run.lastCountdownInt = ceilNum;
+        sound.countdownBeep(false);
+      }
+      if (run.countdown <= 0) {
+        run.countdown = 0;
+        run.goBannerTimer = 0.58;
+        sound.countdownBeep(true);
+      }
+      updateParticlesAndPopups(dt);
+      return;
+    }
+
+    if (run.goBannerTimer > 0) run.goBannerTimer = Math.max(0, run.goBannerTimer - dt);
+
+    if (beatCount > run.lastBeatCount) {
+      run.lastBeatCount = beatCount;
+      sound.tick(inSync, beatCount % 4 === 0);
+    }
+
+    // Detect tempo segment shift for clear visual callout.
+    const segIdx = getSegmentIndex(race, ratio);
+    if (segIdx !== run.lastSegmentIdx) {
+      run.lastSegmentIdx = segIdx;
+      run.segmentFlash = 1.15;
+      run.segmentBannerText =
+        race.tempoMode === 'shared'
+          ? `Tempo Shift: ${getLaneTargetBpm(race, ratio, 0)} BPM`
+          : 'Cadence Shift!';
+    }
+    if (run.segmentFlash > 0) run.segmentFlash = Math.max(0, run.segmentFlash - dt);
+
+    // Core timers.
+    run.elapsed += dt;
+    run.timeLeft = Math.max(0, run.timeLeft - dt);
+    if (run.invulnTimer > 0) run.invulnTimer = Math.max(0, run.invulnTimer - dt);
+    if (run.hitFlash > 0) run.hitFlash = Math.max(0, run.hitFlash - dt);
+    if (run.shakeTimer > 0) run.shakeTimer = Math.max(0, run.shakeTimer - dt);
+
+    // Sync, speed, pressure, and scoring.
+    if (inSync) {
+      run.offSyncGrace = 0;
+      run.syncTime += dt;
+      run.syncStreak += dt;
+      run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.2), 1, 4);
+      const targetSpeed = lerp(race.syncSpeed, race.baseSpeed * 1.08, bpmDiff / race.tolerance * 0.25);
+      run.speed = lerp(run.speed, targetSpeed, clamp(dt * 4.5, 0, 1));
+      run.pressure = Math.max(0, run.pressure - race.pressureDown * dt);
+      run.score += 68 * run.multiplier * dt;
+    } else {
+      run.offSyncGrace += dt;
+      if (run.offSyncGrace > 0.35) {
+        run.syncStreak = Math.max(0, run.syncStreak - dt * 1.4);
+        run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.2), 1, 4);
+      }
+      const missRatio = clamp((bpmDiff - race.tolerance) / 36, 0, 1);
+      const targetSpeed = lerp(race.baseSpeed * 0.9, race.slowSpeed, missRatio);
+      run.speed = lerp(run.speed, targetSpeed, clamp(dt * 4.2, 0, 1));
+      run.pressure = Math.min(100, run.pressure + race.pressureUp * (0.65 + missRatio * 0.85) * dt);
+      run.score += 12 * dt;
+    }
+
+    // Advance scroll distance.
+    run.distance += run.speed * dt;
+
+    // Brush-ink wake trail behind sled.
+    const { centers, laneHeight } = getLaneMetrics(race.lanes);
+    const sledY = LAYOUT.trackTop + (run.lanePos + 0.5) * laneHeight;
+    run.trailTimer -= dt;
+    if (run.trailTimer <= 0) {
+      run.trailTimer = 0.032;
+      run.trail.push({
+        x: LAYOUT.sledX - 24,
+        y: sledY + (laneHeight * 0.14),
+        life: 0.42,
+        color: inSync ? PALETTE.goldLight : PALETTE.brownInk,
+        size: inSync ? 5.5 : 4,
+      });
+    }
+    for (let i = run.trail.length - 1; i >= 0; i -= 1) {
+      run.trail[i].x -= run.speed * dt;
+      run.trail[i].life -= dt;
+      if (run.trail[i].life <= 0) run.trail.splice(i, 1);
+    }
+
+    // Update entities & check collisions.
+    const sledHitW = 24;
+    const sledHitH = Math.min(22, laneHeight * 0.28);
+
+    for (let i = 0; i < run.entities.length; i += 1) {
+      const ent = run.entities[i];
+      if (ent.collected) continue;
+
+      if (ent.type === 'blot') {
+        if (ent.speedOffset > 0) ent.x -= ent.speedOffset * dt;
+        if (ent.isMoving) {
+          ent.yOffset = Math.sin(run.elapsed * ent.moveFreq + ent.movePhase) * ent.moveAmp;
+        }
+      }
+
+      const screenX = LAYOUT.sledX + (ent.x - run.distance);
+      if (screenX < -80 || screenX > CANVAS_WIDTH + 90) continue;
+
+      const entityY = centers[ent.lane] + ent.yOffset;
+      const dx = Math.abs(screenX - LAYOUT.sledX);
+      const dy = Math.abs(entityY - sledY);
+
+      if (ent.type === 'blot') {
+        if (!ent.hit && run.invulnTimer <= 0) {
+          const hitR = ent.baseRadius * 0.78;
+          if (dx < sledHitW + hitR * 0.7 && dy < sledHitH + hitR * 0.65) {
+            ent.hit = true;
+            run.blotsHit += 1;
+            run.pressure = Math.min(100, run.pressure + race.blotDamage);
+            run.speed = Math.max(race.slowSpeed * 0.78, run.speed * 0.56);
+            run.syncStreak = 0;
+            run.multiplier = 1;
+            run.invulnTimer = 0.72;
+            run.hitFlash = 0.34;
+            run.shakeTimer = 0.28;
+            run.shakeMag = 6.5;
+            sound.blotHit();
+            spawnParticles(screenX, entityY, PALETTE.brownDark, 14, 55, 190, 3, 7);
+            addPopup(LAYOUT.sledX + 10, sledY - 26, 'BLOT!', PALETTE.redBright, 1.15);
+          }
+        }
+      } else {
+        const grabR = ent.baseRadius + 14;
+        if (dx < sledHitW + grabR * 0.72 && dy < sledHitH + grabR * 0.85) {
+          ent.collected = true;
+          if (ent.type === 'seal') {
+            run.sealsCollected += 1;
+            const pts = 250 * run.multiplier;
+            run.score += pts;
+            run.pressure = Math.max(0, run.pressure - 12);
+            sound.collect(true);
+            spawnParticles(screenX, entityY, PALETTE.goldLight, 14, 48, 175, 2.5, 6);
+            addPopup(screenX, entityY - 18, `SEAL +${pts}`, PALETTE.gold, 1.12);
+          } else {
+            run.dropsCollected += 1;
+            const pts = 90 * run.multiplier;
+            run.score += pts;
+            run.pressure = Math.max(0, run.pressure - 5);
+            sound.collect(false);
+            spawnParticles(screenX, entityY, PALETTE.brownInk, 8, 35, 120, 2, 4.5);
+            addPopup(screenX, entityY - 14, `+${pts}`, PALETTE.brownDark, 0.96);
+          }
+        }
+      }
+    }
+
+    updateParticlesAndPopups(dt);
+
+    // Check win / lose conditions.
+    if (run.pressure >= 100) {
+      triggerGameOver('pressure');
+      return;
+    }
+    if (run.timeLeft <= 0) {
+      triggerGameOver('time');
+      return;
+    }
+    if (run.distance >= race.length) {
+      finishRace();
+    }
+  }
+
+  function updateParticlesAndPopups(dt) {
+    if (!run) return;
+    for (let i = run.particles.length - 1; i >= 0; i -= 1) {
+      const p = run.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 180 * dt;
+      p.life -= dt;
+      if (p.life <= 0) run.particles.splice(i, 1);
+    }
+    for (let i = run.popups.length - 1; i >= 0; i -= 1) {
+      const pop = run.popups[i];
+      pop.y -= 42 * dt;
+      pop.life -= dt;
+      if (pop.life <= 0) run.popups.splice(i, 1);
+    }
+  }
+
+  // ---- Rendering ----
+
+  function drawPaperBackdrop(dusk) {
+    const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+    if (dusk) {
+      grad.addColorStop(0, PALETTE.duskTop);
+      grad.addColorStop(0.55, PALETTE.duskMid);
+      grad.addColorStop(1, PALETTE.duskBottom);
+    } else {
+      grad.addColorStop(0, PALETTE.creamTop);
+      grad.addColorStop(0.55, PALETTE.creamMid);
+      grad.addColorStop(1, PALETTE.creamBottom);
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    // Deterministic subtle washi texture lines.
+    const rand = createSeededRandom(440921);
     ctx.strokeStyle = PALETTE.paperFiber;
     ctx.lineWidth = 1;
-    for (let i = 0; i < 180; i += 1) {
-      const x = rand() * width;
-      const y = rand() * height;
-      const len = 10 + rand() * 34;
-      const angle = (rand() - 0.5) * 0.45;
+    for (let i = 0; i < 95; i += 1) {
+      const x = rand() * CANVAS_WIDTH;
+      const y = rand() * CANVAS_HEIGHT;
+      const len = 14 + rand() * 32;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+      ctx.lineTo(x + len, y + (rand() - 0.5) * 6);
       ctx.stroke();
     }
-
-    ctx.fillStyle = PALETTE.paperSpeck;
-    for (let i = 0; i < 240; i += 1) {
-      const x = rand() * width;
-      const y = rand() * height;
-      const r = 0.6 + rand() * 1.4;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
-  function drawMountainRange(ctx, width, height, points, fillColor, mistBottomY) {
-    ctx.save();
+  function drawParallaxMountains(scrollX, dusk) {
+    // Rising sun / pale moon disc.
+    const sunX = 760;
+    const sunY = 108;
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 92);
+    if (dusk) {
+      sunGlow.addColorStop(0, 'rgba(253, 248, 238, 0.65)');
+      sunGlow.addColorStop(0.5, 'rgba(226, 188, 99, 0.2)');
+      sunGlow.addColorStop(1, 'rgba(226, 188, 99, 0)');
+    } else {
+      sunGlow.addColorStop(0, 'rgba(226, 188, 99, 0.36)');
+      sunGlow.addColorStop(0.5, 'rgba(200, 65, 50, 0.11)');
+      sunGlow.addColorStop(1, 'rgba(200, 65, 50, 0)');
+    }
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(sunX - 100, 48, 200, 120);
+
     ctx.beginPath();
-    ctx.moveTo(0, height);
-    for (let i = 0; i < points.length; i += 1) {
-      const [px, py] = points[i];
-      if (i === 0) {
-        ctx.lineTo(px, py);
-      } else {
-        const [prevX, prevY] = points[i - 1];
-        const midX = (prevX + px) * 0.5;
-        const midY = (prevY + py) * 0.5;
-        ctx.quadraticCurveTo(prevX, prevY, midX, midY);
+    ctx.arc(sunX, sunY, dusk ? 26 : 30, 0, Math.PI * 2);
+    ctx.fillStyle = dusk ? 'rgba(253, 248, 238, 0.52)' : 'rgba(200, 65, 50, 0.2)';
+    ctx.fill();
+
+    // Two tiled sumi-e mountain layers.
+    const drawRidge = (offset, baseY, amp, freq, color) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, LAYOUT.trackTop + 8);
+      for (let x = 0; x <= CANVAS_WIDTH; x += 24) {
+        const wx = x + offset;
+        const h =
+          Math.sin(wx * freq) * amp +
+          Math.sin(wx * freq * 2.17 + 1.4) * (amp * 0.45) +
+          Math.cos(wx * freq * 0.53) * (amp * 0.35);
+        ctx.lineTo(x, baseY - Math.abs(h));
+      }
+      ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackTop + 8);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    drawRidge(scrollX * 0.12, 152, 42, 0.008, dusk ? 'rgba(61, 40, 27, 0.28)' : PALETTE.mistFar);
+    drawRidge(scrollX * 0.26 + 210, 156, 30, 0.012, dusk ? 'rgba(44, 29, 20, 0.38)' : PALETTE.mistMid);
+  }
+
+  function drawLanes(race, distance, ratio) {
+    const { laneHeight, centers } = getLaneMetrics(race.lanes);
+
+    // Subtle track background band.
+    ctx.fillStyle = race.duskTheme ? 'rgba(247, 238, 220, 0.72)' : 'rgba(253, 248, 238, 0.62)';
+    ctx.fillRect(0, LAYOUT.trackTop, CANVAS_WIDTH, LAYOUT.trackHeight);
+
+    for (let i = 0; i < race.lanes; i += 1) {
+      const topY = LAYOUT.trackTop + i * laneHeight;
+      const isActive = run && gameState !== STATES.MENU && run.lane === i;
+
+      // Active lane golden highlight wash.
+      if (isActive) {
+        ctx.fillStyle = run.inSync ? 'rgba(226, 188, 99, 0.24)' : 'rgba(168, 45, 35, 0.09)';
+        ctx.fillRect(0, topY, CANVAS_WIDTH, laneHeight);
+      } else if (i % 2 === 1) {
+        ctx.fillStyle = 'rgba(122, 88, 63, 0.06)';
+        ctx.fillRect(0, topY, CANVAS_WIDTH, laneHeight);
+      }
+
+      // Scrolling rhythm barline marks for kinetic speed sense.
+      const spacing = 160;
+      const offset = distance % spacing;
+      ctx.strokeStyle = 'rgba(122, 88, 63, 0.16)';
+      ctx.lineWidth = 1;
+      for (let mx = CANVAS_WIDTH - offset; mx >= 0; mx -= spacing) {
+        ctx.beginPath();
+        ctx.moveTo(mx, topY + 6);
+        ctx.lineTo(mx, topY + laneHeight - 6);
+        ctx.stroke();
+      }
+
+      // Subtle dashed lane centerline.
+      ctx.strokeStyle = 'rgba(122, 88, 63, 0.18)';
+      ctx.setLineDash([12, 16]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(LAYOUT.laneBadgeX + LAYOUT.laneBadgeW, centers[i]);
+      ctx.lineTo(CANVAS_WIDTH, centers[i]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Lane separator rule.
+      if (i > 0) {
+        ctx.strokeStyle = 'rgba(85, 57, 39, 0.36)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, topY);
+        ctx.lineTo(CANVAS_WIDTH, topY);
+        ctx.stroke();
+      }
+
+      // Left-side lane target BPM badge during active race.
+      if (gameState !== STATES.MENU) {
+        const target = getLaneTargetBpm(race, ratio, i);
+        const bx = LAYOUT.laneBadgeX;
+        const bh = Math.min(44, laneHeight - 12);
+        const by = centers[i] - bh / 2;
+
+        ctx.fillStyle = isActive
+          ? run && run.inSync
+            ? PALETTE.gold
+            : PALETTE.red
+          : 'rgba(247, 238, 220, 0.92)';
+        ctx.strokeStyle = isActive ? PALETTE.brownDark : PALETTE.brownSoft;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(bx, by, LAYOUT.laneBadgeW, bh);
+        ctx.strokeRect(bx, by, LAYOUT.laneBadgeW, bh);
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isActive ? PALETTE.creamTop : PALETTE.brownDark;
+        ctx.font = `700 ${laneHeight < 75 ? 11 : 12}px ${FONTS.ui}`;
+        ctx.fillText(`L${i + 1} \u2022 ${target}`, bx + LAYOUT.laneBadgeW / 2, centers[i] - (bh >= 34 ? 6 : 0));
+        if (bh >= 34) {
+          ctx.font = `500 9.5px ${FONTS.ui}`;
+          ctx.fillStyle = isActive ? PALETTE.goldPale : PALETTE.brownSoft;
+          ctx.fillText('TARGET BPM', bx + LAYOUT.laneBadgeW / 2, centers[i] + 9);
+        }
       }
     }
-    const last = points[points.length - 1];
-    ctx.lineTo(last[0], last[1]);
-    ctx.lineTo(width, height);
-    ctx.closePath();
 
-    const grad = ctx.createLinearGradient(0, Math.min(...points.map((p) => p[1])), 0, mistBottomY);
-    grad.addColorStop(0, fillColor);
-    grad.addColorStop(1, 'rgba(244, 234, 212, 0)');
-    ctx.fillStyle = grad;
-    ctx.fill();
+    // Top and bottom thick brush rules framing the paper lanes.
+    ctx.strokeStyle = PALETTE.brownInk;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, LAYOUT.trackTop);
+    ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackTop);
+    ctx.moveTo(0, LAYOUT.trackBottom);
+    ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackBottom);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(190, 143, 48, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, LAYOUT.trackTop - 3);
+    ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackTop - 3);
+    ctx.moveTo(0, LAYOUT.trackBottom + 3);
+    ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackBottom + 3);
+    ctx.stroke();
+  }
+
+  function drawFinishGate(screenX) {
+    if (screenX < -100 || screenX > CANVAS_WIDTH + 100) return;
+    ctx.save();
+
+    // Checkered parchment-gold strip.
+    const stripW = 24;
+    const rows = 12;
+    const rowH = LAYOUT.trackHeight / rows;
+    for (let r = 0; r < rows; r += 1) {
+      ctx.fillStyle = r % 2 === 0 ? PALETTE.red : PALETTE.goldLight;
+      ctx.fillRect(screenX - stripW / 2, LAYOUT.trackTop + r * rowH, stripW / 2, rowH);
+      ctx.fillStyle = r % 2 === 0 ? PALETTE.goldLight : PALETTE.red;
+      ctx.fillRect(screenX, LAYOUT.trackTop + r * rowH, stripW / 2, rowH);
+    }
+
+    // Vermilion finish poles.
+    ctx.fillStyle = PALETTE.brownDark;
+    ctx.fillRect(screenX - 5, LAYOUT.trackTop - 44, 10, LAYOUT.trackHeight + 60);
+
+    // Top banner sign.
+    ctx.fillStyle = PALETTE.red;
+    ctx.strokeStyle = PALETTE.goldLight;
+    ctx.lineWidth = 2;
+    ctx.fillRect(screenX - 48, LAYOUT.trackTop - 42, 96, 26);
+    ctx.strokeRect(screenX - 48, LAYOUT.trackTop - 42, 96, 26);
+
+    ctx.fillStyle = PALETTE.creamTop;
+    ctx.font = `400 14px ${FONTS.display}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FINISH', screenX, LAYOUT.trackTop - 29);
+
+    // Hanging glowing lantern above finish gate.
+    drawMiniLantern(screenX - 56, LAYOUT.trackTop - 16, 1.0);
+    drawMiniLantern(screenX + 56, LAYOUT.trackTop - 16, 1.0);
+
     ctx.restore();
   }
 
-  function drawMountains(ctx, width, height) {
-    // Soft gold/vermilion sun disc behind the distant ridge.
-    const sunGrad = ctx.createRadialGradient(716, 146, 8, 716, 146, 134);
-    sunGrad.addColorStop(0, 'rgba(226, 188, 99, 0.34)');
-    sunGrad.addColorStop(0.55, 'rgba(200, 65, 50, 0.10)');
-    sunGrad.addColorStop(1, 'rgba(200, 65, 50, 0)');
-    ctx.fillStyle = sunGrad;
-    ctx.fillRect(540, 14, 360, 270);
-
-    ctx.beginPath();
-    ctx.arc(716, 146, 42, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.redGlow;
-    ctx.fill();
-
-    // Far brown-wash mountain ridge.
-    drawMountainRange(
-      ctx,
-      width,
-      height,
-      [
-        [0, 330],
-        [105, 250],
-        [205, 286],
-        [330, 205],
-        [465, 272],
-        [600, 198],
-        [720, 248],
-        [845, 192],
-        [960, 258],
-      ],
-      PALETTE.mistFar,
-      440
-    );
-
-    // Mid mountain ridge.
-    drawMountainRange(
-      ctx,
-      width,
-      height,
-      [
-        [0, 378],
-        [90, 315],
-        [210, 346],
-        [345, 276],
-        [490, 340],
-        [640, 288],
-        [785, 326],
-        [890, 268],
-        [960, 312],
-      ],
-      PALETTE.mistMid,
-      470
-    );
-
-    // Near sepia foothills.
-    drawMountainRange(
-      ctx,
-      width,
-      height,
-      [
-        [0, 412],
-        [130, 362],
-        [270, 404],
-        [410, 374],
-        [560, 406],
-        [705, 366],
-        [845, 396],
-        [960, 355],
-      ],
-      PALETTE.mistNear,
-      510
-    );
-  }
-
-  function drawInkSplash(ctx, cx, cy, baseRadius, color, seed) {
-    const rand = createSeededRandom(seed);
-    ctx.save();
-    ctx.fillStyle = color;
-
-    ctx.beginPath();
-    const lobes = 14;
-    for (let i = 0; i <= lobes; i += 1) {
-      const angle = (i / lobes) * Math.PI * 2;
-      const wobble = 0.72 + rand() * 0.56;
-      const x = cx + Math.cos(angle) * baseRadius * wobble;
-      const y = cy + Math.sin(angle) * baseRadius * wobble;
-      if (i === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        ctx.lineTo(x, y);
-      }
-    }
-    ctx.closePath();
-    ctx.fill();
-
-    for (let i = 0; i < 6; i += 1) {
-      const angle = rand() * Math.PI * 2;
-      const dist = baseRadius * (1.2 + rand() * 1.15);
-      const r = 1.2 + rand() * 3.1;
-      ctx.beginPath();
-      ctx.arc(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  function drawLantern(ctx, x, y, scale) {
+  function drawMiniLantern(x, y, scale) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
 
-    // Warm gold halo.
-    const glow = ctx.createRadialGradient(0, 26, 4, 0, 26, 66);
-    glow.addColorStop(0, 'rgba(226, 188, 99, 0.36)');
-    glow.addColorStop(0.55, 'rgba(200, 65, 50, 0.14)');
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
+    glow.addColorStop(0, 'rgba(226, 188, 99, 0.5)');
     glow.addColorStop(1, 'rgba(200, 65, 50, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 26, 66, 0, Math.PI * 2);
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hanging cord.
-    ctx.strokeStyle = PALETTE.brownInk;
-    ctx.lineWidth = 2;
+    ctx.fillStyle = PALETTE.redBright;
     ctx.beginPath();
-    ctx.moveTo(0, -y / scale);
-    ctx.lineTo(0, 0);
-    ctx.stroke();
-
-    // Top cap.
+    ctx.ellipse(0, 0, 9, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = PALETTE.brownDark;
-    ctx.fillRect(-11, 0, 22, 5);
-    ctx.fillStyle = PALETTE.goldLight;
-    ctx.fillRect(-9, 1, 18, 1.5);
-
-    // Red-gold lantern body.
-    const bodyGrad = ctx.createLinearGradient(-18, 5, 18, 46);
-    bodyGrad.addColorStop(0, '#c84132');
-    bodyGrad.addColorStop(0.45, '#e29848');
-    bodyGrad.addColorStop(1, '#8c2219');
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.ellipse(0, 26, 19, 21, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Bamboo ribs.
-    ctx.strokeStyle = 'rgba(44, 29, 20, 0.35)';
-    ctx.lineWidth = 1.2;
-    for (const ry of [14, 22, 30, 38]) {
-      ctx.beginPath();
-      ctx.moveTo(-16, ry);
-      ctx.quadraticCurveTo(0, ry + 3, 16, ry);
-      ctx.stroke();
-    }
-
-    // Bottom cap & gold-red tassel.
-    ctx.fillStyle = PALETTE.brownDark;
-    ctx.fillRect(-10, 46, 20, 5);
-    ctx.strokeStyle = PALETTE.red;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(0, 51);
-    ctx.lineTo(0, 69);
-    ctx.stroke();
-
-    ctx.fillStyle = PALETTE.goldLight;
-    ctx.beginPath();
-    ctx.arc(0, 53, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-
+    ctx.fillRect(-5, -12, 10, 3);
+    ctx.fillRect(-5, 9, 10, 3);
     ctx.restore();
   }
 
-  function drawScrollBorder(ctx, width, height) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(85, 57, 39, 0.38)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(18, 16, width - 36, height - 32);
-
-    ctx.strokeStyle = PALETTE.goldBorder;
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(24, 22, width - 48, height - 44);
-    ctx.restore();
-  }
-
-  function drawLaneAndRailMotif(ctx, width, height) {
-    // Faint horizontal paper lanes.
-    ctx.save();
-    ctx.strokeStyle = PALETTE.laneLine;
-    ctx.setLineDash([12, 10]);
-    ctx.lineWidth = 1.2;
-    for (const ly of [332, 378, 424]) {
-      ctx.beginPath();
-      ctx.moveTo(64, ly);
-      ctx.lineTo(width - 64, ly);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-
-    // Stylized tempo rail preview near the bottom.
-    const railX = 180;
-    const railW = width - 360;
-    const railY = height - 66;
-    const railH = 12;
-
-    ctx.fillStyle = PALETTE.railBg;
-    ctx.fillRect(railX, railY, railW, railH);
-
-    // Gold target band in the center of the rail.
-    ctx.fillStyle = 'rgba(190, 143, 48, 0.38)';
-    ctx.fillRect(width * 0.5 - 46, railY, 92, railH);
-
-    ctx.strokeStyle = PALETTE.railTick;
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(railX, railY, railW, railH);
-
-    const tickCount = 24;
-    for (let i = 0; i <= tickCount; i += 1) {
-      const tx = railX + (i / tickCount) * railW;
-      const major = i % 4 === 0;
-      ctx.beginPath();
-      ctx.moveTo(tx, major ? railY - 6 : railY - 2);
-      ctx.lineTo(tx, major ? railY + railH + 6 : railY + railH + 2);
-      ctx.stroke();
-    }
-
-    // Centered metronome sliding weight marker.
-    const centerX = width * 0.5;
-    ctx.fillStyle = PALETTE.redSoft;
-    ctx.beginPath();
-    ctx.moveTo(centerX, railY - 12);
-    ctx.lineTo(centerX - 6.5, railY - 1.5);
-    ctx.lineTo(centerX + 6.5, railY - 1.5);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-  }
-
-  function drawBrushStrokeRule(ctx, centerX, y, halfWidth) {
-    ctx.save();
-    ctx.fillStyle = PALETTE.redSoft;
-    ctx.beginPath();
-    ctx.moveTo(centerX - halfWidth, y + 1);
-    ctx.quadraticCurveTo(centerX - halfWidth * 0.35, y - 4.5, centerX, y - 2.5);
-    ctx.quadraticCurveTo(centerX + halfWidth * 0.45, y - 1, centerX + halfWidth, y + 0.5);
-    ctx.quadraticCurveTo(centerX + halfWidth * 0.4, y + 3.5, centerX, y + 2.5);
-    ctx.quadraticCurveTo(centerX - halfWidth * 0.4, y + 5, centerX - halfWidth, y + 1);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtle gold glint accent near the center stroke.
-    ctx.strokeStyle = 'rgba(226, 188, 99, 0.72)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(centerX - 58, y);
-    ctx.lineTo(centerX + 58, y - 0.5);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawSealStamp(ctx, x, y) {
+  function drawInkBlot(x, y, radius, seed, isGreat, isMoving, hit) {
+    const rand = createSeededRandom(seed);
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(-0.04);
+    if (hit) ctx.globalAlpha = 0.42;
+
+    // Motion smear halo for moving blots.
+    if (isMoving) {
+      ctx.strokeStyle = 'rgba(168, 45, 35, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.fillStyle = isGreat ? '#1d120c' : PALETTE.brownDark;
+    ctx.beginPath();
+    const lobes = 12;
+    for (let i = 0; i <= lobes; i += 1) {
+      const a = (i / lobes) * Math.PI * 2;
+      const w = 0.78 + rand() * 0.44;
+      const px = Math.cos(a) * radius * w;
+      const py = Math.sin(a) * radius * w;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle vermilion inner ring warning on great blots.
+    if (isGreat) {
+      ctx.strokeStyle = 'rgba(200, 65, 50, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.46, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Gloss dot & satellite droplets.
+    ctx.fillStyle = 'rgba(253, 248, 238, 0.22)';
+    ctx.beginPath();
+    ctx.arc(-radius * 0.25, -radius * 0.25, radius * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.brownInk;
+    for (let d = 0; d < 4; d += 1) {
+      const da = rand() * Math.PI * 2;
+      const dd = radius * (1.1 + rand() * 0.4);
+      ctx.beginPath();
+      ctx.arc(Math.cos(da) * dd, Math.sin(da) * dd, 1.8 + rand() * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawInkDrop(x, y, radius, time, phase) {
+    const bob = Math.sin(time * 4.5 + phase) * 3;
+    ctx.save();
+    ctx.translate(x, y + bob);
+
+    ctx.fillStyle = PALETTE.brownDark;
+    ctx.beginPath();
+    ctx.moveTo(0, -radius * 1.15);
+    ctx.quadraticCurveTo(radius * 0.95, radius * 0.1, 0, radius * 0.95);
+    ctx.quadraticCurveTo(-radius * 0.95, radius * 0.1, 0, -radius * 1.15);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = PALETTE.goldLight;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(253, 248, 238, 0.55)';
+    ctx.beginPath();
+    ctx.arc(-radius * 0.22, 0, radius * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawGoldSeal(x, y, radius, time, phase) {
+    const bob = Math.sin(time * 3.8 + phase) * 3.5;
+    const pulse = 1 + Math.sin(time * 6 + phase) * 0.08;
+    ctx.save();
+    ctx.translate(x, y + bob);
+    ctx.scale(pulse, pulse);
+
+    // Warm golden aura.
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, radius * 1.65);
+    glow.addColorStop(0, 'rgba(226, 188, 99, 0.55)');
+    glow.addColorStop(1, 'rgba(226, 188, 99, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(Math.sin(time * 2 + phase) * 0.08);
+    ctx.fillStyle = PALETTE.goldLight;
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(-radius * 0.78, -radius * 0.78, radius * 1.56, radius * 1.56);
+    ctx.strokeRect(-radius * 0.78, -radius * 0.78, radius * 1.56, radius * 1.56);
 
     ctx.fillStyle = PALETTE.red;
-    ctx.fillRect(-19, -19, 38, 38);
-
-    ctx.strokeStyle = PALETTE.goldLight;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-14.5, -14.5, 29, 29);
-
-    // Geometric metronome emblem inside the seal.
-    ctx.strokeStyle = PALETTE.creamTop;
-    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, -9);
-    ctx.lineTo(-8, 9);
-    ctx.lineTo(8, 9);
-    ctx.closePath();
-    ctx.stroke();
-
-    ctx.strokeStyle = PALETTE.goldLight;
-    ctx.beginPath();
-    ctx.moveTo(0, 8);
-    ctx.lineTo(5.5, -6);
-    ctx.stroke();
+    ctx.arc(0, 0, radius * 0.44, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.fillStyle = PALETTE.creamTop;
     ctx.beginPath();
-    ctx.arc(3.4, -2, 2.2, 0, Math.PI * 2);
+    ctx.arc(0, 0, radius * 0.16, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
   }
 
-  function drawTitles(ctx, width, height) {
-    const centerX = width * 0.5;
+  function drawMetronomeSled(x, y, laneHeight) {
+    if (!run) return;
+    const scale = clamp(laneHeight / 98, 0.68, 1.08);
+    const invulnBlink = run.invulnTimer > 0 && Math.floor(run.invulnTimer * 18) % 2 === 0;
+    const tilt = clamp((run.lane - run.lanePos) * 0.28, -0.22, 0.22);
 
     ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.scale(scale, scale);
+    if (invulnBlink) ctx.globalAlpha = 0.55;
 
-    // Top eyebrow label.
-    ctx.font = `700 12.5px ${FONTS.ui}`;
+    // Sync glow ring beneath sled when locked on tempo.
+    if (run.inSync) {
+      const aura = ctx.createRadialGradient(0, 4, 4, 0, 4, 48);
+      aura.addColorStop(0, 'rgba(226, 188, 99, 0.52)');
+      aura.addColorStop(1, 'rgba(226, 188, 99, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 4, 48, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Lacquered curved sled runner.
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-28, 18);
+    ctx.lineTo(18, 18);
+    ctx.quadraticCurveTo(32, 18, 34, 6);
+    ctx.stroke();
+
+    ctx.strokeStyle = PALETTE.goldLight;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-24, 16.5);
+    ctx.lineTo(18, 16.5);
+    ctx.quadraticCurveTo(28, 16.5, 31, 8);
+    ctx.stroke();
+
+    // Metronome pyramid housing.
     ctx.fillStyle = PALETTE.red;
-    ctx.fillText('FIVE RACES  \u2022  LANTERN SCROLL EDITION', centerX, 152);
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-20, 15);
+    ctx.lineTo(-9, -24);
+    ctx.lineTo(9, -24);
+    ctx.lineTo(20, 15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
 
-    // Soft cream glow behind titles for clean contrast over mountains.
-    const titleGlow = ctx.createRadialGradient(centerX, 224, 24, centerX, 224, 340);
-    titleGlow.addColorStop(0, 'rgba(253, 248, 238, 0.84)');
-    titleGlow.addColorStop(1, 'rgba(253, 248, 238, 0)');
-    ctx.fillStyle = titleGlow;
-    ctx.fillRect(centerX - 360, 140, 720, 180);
+    // Cream face plate inside the sled.
+    ctx.fillStyle = PALETTE.creamTop;
+    ctx.beginPath();
+    ctx.moveTo(-11, 12);
+    ctx.lineTo(-5, -18);
+    ctx.lineTo(5, -18);
+    ctx.lineTo(11, 12);
+    ctx.closePath();
+    ctx.fill();
 
-    // Main title in Yuji Boku.
-    ctx.font = `400 58px ${FONTS.display}`;
-    ctx.fillStyle = PALETTE.brownDark;
-    ctx.shadowColor = 'rgba(38, 24, 16, 0.16)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 2;
-    ctx.fillText(GAME_META.title, centerX, 214);
+    // Live swinging pendulum arm synced to player's BPM.
+    const swing = Math.sin(run.pendulumPhase) * 0.62;
+    ctx.save();
+    ctx.translate(0, 10);
+    ctx.rotate(swing);
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -34);
+    ctx.stroke();
 
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-
-    // Tapered vermilion-gold brush rule.
-    drawBrushStrokeRule(ctx, centerX, 258, 210);
-
-    // Requested subtitle in Zen Maru Gothic.
-    ctx.font = `500 20px ${FONTS.ui}`;
-    ctx.fillStyle = PALETTE.brownInk;
-    ctx.fillText(GAME_META.subtitle, centerX, 294);
-
-    // Quiet overview of the five planned races.
-    const raceLine = RACES.map((race) => `${race.id}. ${race.name}`).join('   \u2022   ');
-    ctx.font = `500 12px ${FONTS.ui}`;
-    ctx.fillStyle = 'rgba(61, 40, 27, 0.78)';
-    ctx.fillText(raceLine, centerX, 412);
-
-    // Setup status tag beneath the tempo rail motif.
-    ctx.font = `700 11.5px ${FONTS.ui}`;
-    ctx.fillStyle = 'rgba(98, 68, 48, 0.84)';
-    ctx.fillText(GAME_META.statusLabel, centerX, height - 32);
+    // Sliding weight position reflects current BPM visually!
+    const bpmNorm = (run.bpm - BPM_MIN) / (BPM_MAX - BPM_MIN);
+    const weightY = lerp(-28, -10, bpmNorm);
+    ctx.fillStyle = run.inSync ? PALETTE.goldLight : PALETTE.redBright;
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(-5, weightY - 3.5, 10, 7);
+    ctx.strokeRect(-5, weightY - 3.5, 10, 7);
+    ctx.restore();
 
     ctx.restore();
   }
 
-  function renderTitleCanvas(ctx, width, height) {
-    ctx.clearRect(0, 0, width, height);
-    drawPaperBackground(ctx, width, height);
-    drawMountains(ctx, width, height);
-    drawInkSplash(ctx, 134, 408, 17, 'rgba(44, 29, 20, 0.24)', 41);
-    drawInkSplash(ctx, 838, 366, 13, 'rgba(44, 29, 20, 0.20)', 97);
-    drawLaneAndRailMotif(ctx, width, height);
-    drawLantern(ctx, 76, 62, 0.95);
-    drawLantern(ctx, width - 76, 62, 0.95);
-    drawScrollBorder(ctx, width, height);
-    drawTitles(ctx, width, height);
-    drawSealStamp(ctx, 868, 456);
+  function drawHud() {
+    if (!run) return;
+    const race = run.race;
+    const ratio = clamp(run.distance / race.length, 0, 1);
+    const targetBpm = getLaneTargetBpm(race, ratio, run.lane);
+
+    // Parchment top bar.
+    ctx.fillStyle = 'rgba(253, 248, 238, 0.94)';
+    ctx.fillRect(0, 0, CANVAS_WIDTH, LAYOUT.hudHeight);
+    ctx.strokeStyle = PALETTE.brownInk;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, LAYOUT.hudHeight);
+    ctx.lineTo(CANVAS_WIDTH, LAYOUT.hudHeight);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, LAYOUT.hudHeight - 3);
+    ctx.lineTo(CANVAS_WIDTH, LAYOUT.hudHeight - 3);
+    ctx.stroke();
+
+    ctx.textBaseline = 'middle';
+
+    // 1. BPM readout
+    ctx.textAlign = 'left';
+    ctx.font = `700 9.5px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownSoft;
+    ctx.fillText('BPM / TARGET', 16, 15);
+    ctx.font = `400 22px ${FONTS.display}`;
+    ctx.fillStyle = run.inSync ? PALETTE.jade : PALETTE.red;
+    ctx.fillText(`${Math.round(run.bpm)}`, 16, 37);
+    ctx.font = `700 13px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownSoft;
+    ctx.fillText(`/ ${targetBpm}`, 64, 38);
+
+    // Sync pill
+    ctx.fillStyle = run.inSync ? PALETTE.jade : PALETTE.red;
+    ctx.fillRect(114, 29, 40, 16);
+    ctx.textAlign = 'center';
+    ctx.font = `700 9px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.creamTop;
+    ctx.fillText(run.inSync ? 'SYNC' : run.bpm < targetBpm ? 'SLOW' : 'FAST', 134, 37.5);
+
+    // 2. Pressure bar
+    const pX = 172;
+    const pW = 148;
+    ctx.textAlign = 'left';
+    ctx.font = `700 9.5px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownSoft;
+    ctx.fillText(`PRESSURE  ${Math.round(run.pressure)}%`, pX, 15);
+
+    ctx.fillStyle = 'rgba(61, 40, 27, 0.14)';
+    ctx.fillRect(pX, 27, pW, 18);
+    const pGrad = ctx.createLinearGradient(pX, 0, pX + pW, 0);
+    pGrad.addColorStop(0, PALETTE.gold);
+    pGrad.addColorStop(0.6, '#d97a2e');
+    pGrad.addColorStop(1, PALETTE.redBright);
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(pX, 27, pW * clamp(run.pressure / 100, 0, 1), 18);
+    ctx.strokeStyle = run.pressure > 75 ? PALETTE.redDark : PALETTE.brownInk;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(pX, 27, pW, 18);
+
+    // 3. Time left
+    ctx.textAlign = 'left';
+    ctx.font = `700 9.5px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownSoft;
+    ctx.fillText('TIME LEFT', 338, 15);
+    ctx.font = `400 22px ${FONTS.display}`;
+    ctx.fillStyle = run.timeLeft <= 10 ? PALETTE.redBright : PALETTE.brownDark;
+    ctx.fillText(`${run.timeLeft.toFixed(1)}s`, 338, 37);
+
+    // 4. Score & Multiplier
+    ctx.textAlign = 'left';
+    ctx.font = `700 9.5px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownSoft;
+    ctx.fillText(`SCORE   \u00D7${run.multiplier}`, 432, 15);
+    ctx.font = `400 22px ${FONTS.display}`;
+    ctx.fillStyle = PALETTE.brownDark;
+    ctx.fillText(Math.round(run.score).toLocaleString(), 432, 37);
+
+    // 5. Scroll Progress bar
+    const prX = 582;
+    const prW = 248;
+    ctx.textAlign = 'left';
+    ctx.font = `700 9.5px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownSoft;
+    ctx.fillText(`PROGRESS  ${Math.round(ratio * 100)}%   (${race.id}. ${race.name})`, prX, 15);
+
+    ctx.fillStyle = 'rgba(61, 40, 27, 0.14)';
+    ctx.fillRect(prX, 29, prW, 14);
+    ctx.fillStyle = PALETTE.red;
+    ctx.fillRect(prX, 29, prW * ratio, 14);
+    ctx.strokeStyle = PALETTE.brownInk;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(prX, 29, prW, 14);
+
+    // Segment shift notches on the progress bar.
+    for (let s = 1; s < race.segments.length; s += 1) {
+      const sx = prX + prW * race.segments[s].at;
+      ctx.strokeStyle = PALETTE.goldLight;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx, 27);
+      ctx.lineTo(sx, 45);
+      ctx.stroke();
+    }
+
+    // Mini lantern at finish end of progress bar.
+    drawMiniLantern(prX + prW + 4, 36, 0.62);
+
+    // 6. Audio & Pause buttons
+    const drawHudBtn = (rect, label, active) => {
+      ctx.fillStyle = active ? PALETTE.goldPale : PALETTE.creamTop;
+      ctx.strokeStyle = PALETTE.brownInk;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.textAlign = 'center';
+      ctx.font = `700 13px ${FONTS.ui}`;
+      ctx.fillStyle = PALETTE.brownDark;
+      ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5);
+    };
+
+    drawHudBtn(LAYOUT.audioBtn, sound.enabled ? '\u266A' : '\u00D7', sound.enabled);
+    drawHudBtn(LAYOUT.pauseBtn, gameState === STATES.PAUSED ? '\u25B6' : 'II', false);
+  }
+
+  function drawTempoRail() {
+    if (!run) return;
+    const race = run.race;
+    const ratio = clamp(run.distance / race.length, 0, 1);
+
+    // Backing strip.
+    ctx.fillStyle = 'rgba(244, 234, 212, 0.92)';
+    ctx.fillRect(0, 444, CANVAS_WIDTH, CANVAS_HEIGHT - 444);
+    ctx.strokeStyle = 'rgba(85, 57, 39, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, 444);
+    ctx.lineTo(CANVAS_WIDTH, 444);
+    ctx.stroke();
+
+    const { railX, railY, railW, railH } = LAYOUT;
+
+    // Labels.
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'right';
+    ctx.font = `700 12px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownInk;
+    ctx.fillText(`${BPM_MIN} BPM`, railX - 14, railY + railH / 2);
+
+    ctx.textAlign = 'left';
+    ctx.fillText(`${BPM_MAX} BPM`, railX + railW + 14, railY + railH / 2);
+
+    ctx.textAlign = 'center';
+    ctx.font = `700 11px ${FONTS.ui}`;
+    ctx.fillStyle = PALETTE.brownSoft;
+    ctx.fillText(
+      'TEMPO RAIL  \u2022  Slide weight or press A / D  (\u2190 / \u2192)  to match gold target zone',
+      CANVAS_WIDTH / 2,
+      462
+    );
+
+    // Rail body.
+    ctx.fillStyle = 'rgba(61, 40, 27, 0.14)';
+    ctx.fillRect(railX, railY, railW, railH);
+
+    // Draw other lanes' target markers in separate-tempo races so players can plan switches.
+    if (race.tempoMode === 'separate') {
+      for (let l = 0; l < race.lanes; l += 1) {
+        if (l === run.lane) continue;
+        const bpm = getLaneTargetBpm(race, ratio, l);
+        const norm = clamp((bpm - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
+        const mx = railX + norm * railW;
+        ctx.fillStyle = 'rgba(122, 88, 63, 0.25)';
+        ctx.fillRect(mx - 2, railY - 4, 4, railH + 8);
+        ctx.font = `700 9.5px ${FONTS.ui}`;
+        ctx.fillStyle = PALETTE.brownSoft;
+        ctx.fillText(`L${l + 1}`, mx, railY + railH + 14);
+      }
+    }
+
+    // Active lane golden tolerance zone.
+    const activeTarget = getLaneTargetBpm(race, ratio, run.lane);
+    const minNorm = clamp((activeTarget - race.tolerance - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
+    const maxNorm = clamp((activeTarget + race.tolerance - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
+    const zoneX = railX + minNorm * railW;
+    const zoneW = (maxNorm - minNorm) * railW;
+
+    ctx.fillStyle = run.inSync ? 'rgba(46, 111, 79, 0.42)' : 'rgba(190, 143, 48, 0.56)';
+    ctx.fillRect(zoneX, railY, zoneW, railH);
+    ctx.strokeStyle = run.inSync ? PALETTE.jade : PALETTE.gold;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(zoneX, railY, zoneW, railH);
+
+    // Exact target diamond tick.
+    const targetNorm = clamp((activeTarget - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
+    const tx = railX + targetNorm * railW;
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tx, railY - 3);
+    ctx.lineTo(tx, railY + railH + 3);
+    ctx.stroke();
+
+    // Fine scale ticks.
+    ctx.strokeStyle = 'rgba(61, 40, 27, 0.35)';
+    ctx.lineWidth = 1;
+    for (let bpm = BPM_MIN; bpm <= BPM_MAX; bpm += 10) {
+      const x = railX + ((bpm - BPM_MIN) / (BPM_MAX - BPM_MIN)) * railW;
+      const major = bpm % 20 === 0;
+      ctx.beginPath();
+      ctx.moveTo(x, railY + railH);
+      ctx.lineTo(x, railY + railH + (major ? 7 : 4));
+      ctx.stroke();
+    }
+
+    // Border.
+    ctx.strokeStyle = PALETTE.brownInk;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(railX, railY, railW, railH);
+
+    // Sliding metronome weight handle.
+    const knobNorm = clamp((run.bpm - BPM_MIN) / (BPM_MAX - BPM_MIN), 0, 1);
+    const kx = railX + knobNorm * railW;
+    const ky = railY + railH / 2;
+
+    ctx.fillStyle = run.inSync ? PALETTE.jade : PALETTE.red;
+    ctx.strokeStyle = PALETTE.creamTop;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(kx, ky - 17);
+    ctx.lineTo(kx + 11, ky + 3);
+    ctx.lineTo(kx, ky + 16);
+    ctx.lineTo(kx - 11, ky + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  function drawCountdownAndBanners() {
+    if (!run) return;
+
+    if (run.countdown > 0) {
+      const num = Math.max(1, Math.ceil(run.countdown));
+      const frac = run.countdown - Math.floor(run.countdown);
+      const pulse = 1 + (1 - frac) * 0.16;
+
+      ctx.save();
+      ctx.translate(CANVAS_WIDTH / 2, 286);
+      ctx.scale(pulse, pulse);
+
+      ctx.fillStyle = 'rgba(253, 248, 238, 0.92)';
+      ctx.strokeStyle = PALETTE.red;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = PALETTE.goldLight;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 54, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = PALETTE.brownDark;
+      ctx.font = `400 66px ${FONTS.display}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(num), 0, 3);
+      ctx.restore();
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = `700 13px ${FONTS.ui}`;
+      ctx.fillStyle = PALETTE.redDark;
+      ctx.fillText(`RACE ${run.race.id}: ${run.race.name.toUpperCase()}`, CANVAS_WIDTH / 2, 198);
+      ctx.restore();
+    } else if (run.goBannerTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = clamp(run.goBannerTimer / 0.58, 0, 1);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `400 72px ${FONTS.display}`;
+      ctx.fillStyle = PALETTE.red;
+      ctx.strokeStyle = PALETTE.creamTop;
+      ctx.lineWidth = 6;
+      ctx.strokeText('GO!', CANVAS_WIDTH / 2, 286);
+      ctx.fillText('GO!', CANVAS_WIDTH / 2, 286);
+      ctx.restore();
+    } else if (run.segmentFlash > 0 && run.segmentBannerText) {
+      ctx.save();
+      ctx.globalAlpha = clamp(run.segmentFlash, 0, 1);
+      ctx.fillStyle = 'rgba(38, 24, 16, 0.85)';
+      ctx.fillRect(CANVAS_WIDTH / 2 - 120, 74, 240, 28);
+      ctx.strokeStyle = PALETTE.goldLight;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(CANVAS_WIDTH / 2 - 120, 74, 240, 28);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 12.5px ${FONTS.ui}`;
+      ctx.fillStyle = PALETTE.goldPale;
+      ctx.fillText(run.segmentBannerText, CANVAS_WIDTH / 2, 88);
+      ctx.restore();
+    }
+  }
+
+  function renderFrame() {
+    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    if (gameState === STATES.MENU || !run) {
+      drawPaperBackdrop(false);
+      drawParallaxMountains(ambientScroll, false);
+      drawLanes(RACES[0], ambientScroll * 2.2, 0);
+      drawMiniLantern(80, 78, 1.15);
+      drawMiniLantern(CANVAS_WIDTH - 80, 78, 1.15);
+      // Soft atmospheric rail preview along bottom.
+      ctx.fillStyle = 'rgba(244, 234, 212, 0.72)';
+      ctx.fillRect(0, 444, CANVAS_WIDTH, CANVAS_HEIGHT - 444);
+      return;
+    }
+
+    const race = run.race;
+    const ratio = clamp(run.distance / race.length, 0, 1);
+    const { laneHeight, centers } = getLaneMetrics(race.lanes);
+
+    ctx.save();
+    if (run.shakeTimer > 0) {
+      const mag = run.shakeMag * (run.shakeTimer / 0.28);
+      ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+    }
+
+    drawPaperBackdrop(race.duskTheme);
+    drawParallaxMountains(run.distance, race.duskTheme);
+    drawLanes(race, run.distance, ratio);
+
+    // Draw brush wake trail.
+    for (let i = 0; i < run.trail.length; i += 1) {
+      const t = run.trail[i];
+      ctx.save();
+      ctx.globalAlpha = clamp(t.life / 0.42, 0, 1) * 0.55;
+      ctx.fillStyle = t.color;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.size * (t.life / 0.42), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw finish gate.
+    const finishScreenX = LAYOUT.sledX + (race.length - run.distance);
+    drawFinishGate(finishScreenX);
+
+    // Draw entities.
+    for (let i = 0; i < run.entities.length; i += 1) {
+      const ent = run.entities[i];
+      if (ent.collected) continue;
+      const sx = LAYOUT.sledX + (ent.x - run.distance);
+      if (sx < -70 || sx > CANVAS_WIDTH + 70) continue;
+      const sy = centers[ent.lane] + ent.yOffset;
+      if (ent.type === 'blot') {
+        drawInkBlot(sx, sy, ent.baseRadius, ent.seed, ent.isGreat, ent.isMoving, ent.hit);
+      } else if (ent.type === 'seal') {
+        drawGoldSeal(sx, sy, ent.baseRadius, ambientTime, ent.phase);
+      } else {
+        drawInkDrop(sx, sy, ent.baseRadius, ambientTime, ent.phase);
+      }
+    }
+
+    // Draw player metronome sled.
+    const sledY = LAYOUT.trackTop + (run.lanePos + 0.5) * laneHeight;
+    drawMetronomeSled(LAYOUT.sledX, sledY, laneHeight);
+
+    // Particles.
+    for (let i = 0; i < run.particles.length; i += 1) {
+      const p = run.particles[i];
+      ctx.save();
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Popups.
+    for (let i = 0; i < run.popups.length; i += 1) {
+      const pop = run.popups[i];
+      ctx.save();
+      ctx.globalAlpha = clamp(pop.life / pop.maxLife, 0, 1);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${Math.round(14 * pop.scale)}px ${FONTS.ui}`;
+      ctx.strokeStyle = PALETTE.creamTop;
+      ctx.lineWidth = 3;
+      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    }
+
+    // Red hit vignette flash.
+    if (run.hitFlash > 0) {
+      ctx.fillStyle = `rgba(168, 45, 35, ${run.hitFlash * 0.6})`;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+
+    ctx.restore();
+
+    drawHud();
+    drawTempoRail();
+    if (gameState === STATES.PLAYING) {
+      drawCountdownAndBanners();
+    }
+  }
+
+  // ---- ONE Animation Loop ----
+
+  function loop(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const dt = clamp((timestamp - lastTimestamp) / 1000, 0, 0.05);
+    lastTimestamp = timestamp;
+
+    ambientTime += dt;
+    if (gameState === STATES.MENU) {
+      ambientScroll += 52 * dt;
+    } else if (gameState === STATES.PLAYING) {
+      updatePlaying(dt);
+    }
+
+    renderFrame();
+    rafId = window.requestAnimationFrame(loop);
   }
 
   function init() {
-    const canvas = document.getElementById('gameCanvas');
+    canvas = document.getElementById('gameCanvas');
     if (!(canvas instanceof HTMLCanvasElement)) {
       throw new Error('Could not find <canvas id="gameCanvas">.');
     }
-
     canvas.width = CANVAS_WIDTH;
     canvas.height = CANVAS_HEIGHT;
 
-    const ctx = canvas.getContext('2d');
+    ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Could not initialize 2D canvas context.');
     }
 
-    const redraw = () => renderTitleCanvas(ctx, CANVAS_WIDTH, CANVAS_HEIGHT);
-    redraw();
+    overlayRoot = document.getElementById('overlayRoot');
+    if (!overlayRoot) {
+      throw new Error('Could not find #overlayRoot overlay container.');
+    }
 
-    // Re-render once Google Fonts finish loading so Canvas titles use Yuji Boku / Zen Maru Gothic.
-    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
-      document.fonts.ready.then(redraw).catch(() => {});
+    overlayPanels = {
+      [STATES.MENU]: document.getElementById('overlay-menu'),
+      [STATES.PAUSED]: document.getElementById('overlay-paused'),
+      [STATES.LEVEL_COMPLETE]: document.getElementById('overlay-level_complete'),
+      [STATES.GAMEOVER]: document.getElementById('overlay-gameover'),
+      [STATES.VICTORY]: document.getElementById('overlay-victory'),
+    };
+
+    dom = {
+      levelGrid: document.getElementById('levelGrid'),
+      menuTotalStars: document.getElementById('menuTotalStars'),
+      pausedRaceLabel: document.getElementById('pausedRaceLabel'),
+      completeTitle: document.getElementById('completeTitle'),
+      completeStars: document.getElementById('completeStars'),
+      completeStats: document.getElementById('completeStats'),
+      gameoverReasonBadge: document.getElementById('gameoverReasonBadge'),
+      gameoverTitle: document.getElementById('gameoverTitle'),
+      gameoverMeta: document.getElementById('gameoverMeta'),
+      gameoverStats: document.getElementById('gameoverStats'),
+      victoryStars: document.getElementById('victoryStars'),
+      victoryStats: document.getElementById('victoryStats'),
+      victorySummary: document.getElementById('victorySummary'),
+    };
+
+    progress = loadProgress();
+    bindListeners();
+    openMenu();
+
+    // Start the single animation loop exactly once.
+    if (rafId === null) {
+      lastTimestamp = 0;
+      rafId = window.requestAnimationFrame(loop);
     }
 
     window.CaligraphyMetronome = {
@@ -569,7 +2190,15 @@
       height: CANVAS_HEIGHT,
       storageKey: STORAGE_KEY,
       races: RACES,
-      renderTitleCanvas: redraw,
+      states: STATES,
+      getState: () => gameState,
+      getRun: () => run,
+      getLastResult: () => lastResult,
+      getProgress: () => ({ ...progress }),
+      startRace,
+      openMenu,
+      togglePause,
+      setState,
     };
   }
 
