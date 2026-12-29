@@ -28,13 +28,13 @@ A 2D rhythm-racing game built with **HTML, CSS, vanilla JavaScript, and HTML5 Ca
 
 ## Five Races
 
-| # | Race | Paper Theme | Lanes | Tempo | Focus |
-| --- | --- | --- | --- | --- | --- |
-| 1 | First Stroke | Parchment | 2 | Shared | Simple obstacles |
-| 2 | Two Hands Two Tempos | Teal | 2 | Separate per lane | Moving ink blots |
-| 3 | The Great Blot | Red | 3 | Separate per lane | Dense & great ink blots |
-| 4 | Midnight Cadence | Indigo | 3 | Shared | Faster blots, high pressure |
-| 5 | The Master's Scroll | Gold | 4 | Separate per lane | Tight tempo tolerance, hardest obstacles |
+| # | Race | Theme | Lanes | Length | Timer | Speed | Tolerance | Pressure | Seed | Tempo |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | First Stroke | Parchment | 2 | 9000 | 65s | 280 | ±14 | 6/s | 11 | Shared |
+| 2 | Two Hands Two Tempos | Teal | 2 | 11000 | 65s | 320 | ±10 | 9/s | 23 | Separate |
+| 3 | The Great Blot | Red | 3 | 14000 | 72s | 360 | ±10 | 11/s | 37 | Separate |
+| 4 | Midnight Cadence | Indigo | 3 | 16000 | 68s | 410 | ±8 | 16/s | 53 | Shared |
+| 5 | The Master's Scroll | Gold | 4 | 18000 | 66s | 450 | ±7 | 19/s | 71 | Shared |
 
 ## Running Locally
 

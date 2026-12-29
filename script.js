@@ -202,34 +202,105 @@
 
   const PAPER_THEME_KEYS = Object.freeze(Object.keys(PAPER_THEMES));
 
-  // Five-race blueprint matching the established design.
-  const RACES = Object.freeze([
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function createSeededRandom(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+  }
+
+  /**
+   * Deterministically generate tempo segments starting at 105 BPM with
+   * increasing variation across levels. Levels 2-3 use separate lane tempos;
+   * levels 1, 4, and 5 share one tempo across all lanes.
+   */
+  function generateTempoSegments(seed, lanes, tempoMode, segmentCount, variation) {
+    const START_BPM = 105;
+    const SAFE_MIN = BPM_MIN + 5;
+    const SAFE_MAX = BPM_MAX - 5;
+    const rand = createSeededRandom(seed * 4099 + lanes * 131 + segmentCount * 17);
+    const segments = [];
+    const startLane = Math.floor(lanes / 2);
+    let prevBase = START_BPM;
+
+    for (let s = 0; s < segmentCount; s += 1) {
+      const at = s === 0 ? 0 : Number((s / segmentCount).toFixed(2));
+      let baseBpm = START_BPM;
+
+      if (s > 0) {
+        const progressWeight = 0.78 + 0.22 * (s / Math.max(1, segmentCount - 1));
+        const maxDelta = Math.round(variation * progressWeight);
+        const minDelta = Math.max(8, Math.round(variation * 0.62));
+        const direction = prevBase > START_BPM ? -1 : prevBase < START_BPM ? 1 : (rand() < 0.5 ? 1 : -1);
+        const magnitude = minDelta + Math.floor(rand() * Math.max(1, maxDelta - minDelta + 1));
+        baseBpm = clamp(START_BPM + direction * magnitude, SAFE_MIN, SAFE_MAX);
+      }
+      prevBase = baseBpm;
+
+      let tempos;
+      if (tempoMode === 'separate') {
+        const laneStep = Math.max(18, Math.round(16 + variation * 0.32));
+        const jitter = Math.round(rand() * 6 - 3);
+        const centerOffset = s === 0 ? 0 : jitter;
+        const raw = [];
+        for (let l = 0; l < lanes; l += 1) {
+          const offsetFromStart = (l - startLane) * laneStep;
+          const bpm = s === 0 && l === startLane
+            ? START_BPM
+            : clamp(baseBpm + centerOffset + offsetFromStart, SAFE_MIN, SAFE_MAX);
+          raw.push(Math.round(bpm));
+        }
+        // Keep adjacent lanes cleanly separated even after clamping.
+        for (let l = 1; l < raw.length; l += 1) {
+          if (Math.abs(raw[l] - raw[l - 1]) < 14) {
+            raw[l] = clamp(raw[l - 1] + 16, SAFE_MIN, SAFE_MAX);
+          }
+        }
+        tempos = raw;
+      } else {
+        const sharedBpm = s === 0 ? START_BPM : Math.round(baseBpm);
+        tempos = Array(lanes).fill(sharedBpm);
+      }
+
+      segments.push(Object.freeze({ at, tempos: Object.freeze(tempos) }));
+    }
+
+    return Object.freeze(segments);
+  }
+
+  // Five seeded level configurations.
+  // Note: Level 5 length uses 18000 (consistent with 9000/11000/14000/16000, 66s timer, and 450 speed).
+  const LEVEL_SPECS = Object.freeze([
     {
       id: 1,
       name: 'First Stroke',
       shortMeta: '2 Lanes \u2022 Shared BPM',
       paperTheme: 'parchment',
       lanes: 2,
-      tempoMode: 'shared',
-      tolerance: 12,
-      pressureUp: 9.0,
-      pressureDown: 13.5,
-      blotDamage: 18,
-      baseSpeed: 215,
-      syncSpeed: 318,
-      slowSpeed: 132,
-      length: 9200,
-      timeLimit: 48,
+      length: 9000,
+      timeLimit: 65,
+      speed: 280,
+      tolerance: 14,
+      pressureUp: 6,
+      pressureDown: 12,
+      blotDamage: 16,
       obstacleSpacing: 340,
       moveChance: 0,
       greatChance: 0,
       blotSpeedBonus: 0,
-      startBpm: 96,
-      segments: [
-        { at: 0, tempos: [96, 96] },
-        { at: 0.36, tempos: [112, 112] },
-        { at: 0.72, tempos: [100, 100] },
-      ],
+      seed: 11,
+      tempoMode: 'shared',
+      segmentCount: 3,
+      variation: 14,
       star2Score: 1900,
       star3Score: 2900,
       star2Sync: 50,
@@ -241,26 +312,21 @@
       shortMeta: '2 Lanes \u2022 Split \u2022 Moving',
       paperTheme: 'teal',
       lanes: 2,
-      tempoMode: 'separate',
-      tolerance: 11,
-      pressureUp: 11.5,
+      length: 11000,
+      timeLimit: 65,
+      speed: 320,
+      tolerance: 10,
+      pressureUp: 9,
       pressureDown: 12.5,
-      blotDamage: 20,
-      baseSpeed: 228,
-      syncSpeed: 336,
-      slowSpeed: 138,
-      length: 10800,
-      timeLimit: 52,
+      blotDamage: 19,
       obstacleSpacing: 315,
       moveChance: 0.48,
       greatChance: 0.12,
-      blotSpeedBonus: 16,
-      startBpm: 92,
-      segments: [
-        { at: 0, tempos: [90, 126] },
-        { at: 0.45, tempos: [104, 140] },
-        { at: 0.78, tempos: [84, 132] },
-      ],
+      blotSpeedBonus: 18,
+      seed: 23,
+      tempoMode: 'separate',
+      segmentCount: 4,
+      variation: 20,
       star2Score: 2300,
       star3Score: 3450,
       star2Sync: 52,
@@ -272,26 +338,21 @@
       shortMeta: '3 Lanes \u2022 Split \u2022 Dense',
       paperTheme: 'red',
       lanes: 3,
-      tempoMode: 'separate',
-      tolerance: 9.5,
-      pressureUp: 13.0,
-      pressureDown: 12.0,
+      length: 14000,
+      timeLimit: 72,
+      speed: 360,
+      tolerance: 10,
+      pressureUp: 11,
+      pressureDown: 13,
       blotDamage: 22,
-      baseSpeed: 240,
-      syncSpeed: 356,
-      slowSpeed: 145,
-      length: 12400,
-      timeLimit: 56,
       obstacleSpacing: 270,
       moveChance: 0.36,
       greatChance: 0.34,
-      blotSpeedBonus: 26,
-      startBpm: 114,
-      segments: [
-        { at: 0, tempos: [84, 114, 144] },
-        { at: 0.42, tempos: [96, 126, 154] },
-        { at: 0.74, tempos: [80, 118, 148] },
-      ],
+      blotSpeedBonus: 28,
+      seed: 37,
+      tempoMode: 'separate',
+      segmentCount: 4,
+      variation: 28,
       star2Score: 2900,
       star3Score: 4200,
       star2Sync: 52,
@@ -303,27 +364,21 @@
       shortMeta: '3 Lanes \u2022 Fast \u2022 High Pressure',
       paperTheme: 'indigo',
       lanes: 3,
-      tempoMode: 'shared',
-      tolerance: 8.5,
-      pressureUp: 17.5,
-      pressureDown: 13.0,
+      length: 16000,
+      timeLimit: 68,
+      speed: 410,
+      tolerance: 8,
+      pressureUp: 16,
+      pressureDown: 13.5,
       blotDamage: 24,
-      baseSpeed: 262,
-      syncSpeed: 392,
-      slowSpeed: 158,
-      length: 14000,
-      timeLimit: 56,
       obstacleSpacing: 255,
       moveChance: 0.42,
       greatChance: 0.25,
       blotSpeedBonus: 92,
-      startBpm: 116,
-      segments: [
-        { at: 0, tempos: [116, 116, 116] },
-        { at: 0.28, tempos: [142, 142, 142] },
-        { at: 0.56, tempos: [104, 104, 104] },
-        { at: 0.80, tempos: [152, 152, 152] },
-      ],
+      seed: 53,
+      tempoMode: 'shared',
+      segmentCount: 5,
+      variation: 38,
       star2Score: 3400,
       star3Score: 4900,
       star2Sync: 55,
@@ -332,35 +387,49 @@
     {
       id: 5,
       name: "The Master's Scroll",
-      shortMeta: '4 Lanes \u2022 Tight Tolerance',
+      shortMeta: '4 Lanes \u2022 Shared \u2022 Tight',
       paperTheme: 'gold',
       lanes: 4,
-      tempoMode: 'separate',
-      tolerance: 6.5,
-      pressureUp: 18.5,
-      pressureDown: 13.5,
+      length: 18000,
+      timeLimit: 66,
+      speed: 450,
+      tolerance: 7,
+      pressureUp: 19,
+      pressureDown: 14,
       blotDamage: 26,
-      baseSpeed: 274,
-      syncSpeed: 412,
-      slowSpeed: 162,
-      length: 16200,
-      timeLimit: 62,
       obstacleSpacing: 240,
       moveChance: 0.55,
       greatChance: 0.32,
       blotSpeedBonus: 105,
-      startBpm: 108,
-      segments: [
-        { at: 0, tempos: [78, 108, 136, 162] },
-        { at: 0.36, tempos: [88, 120, 148, 170] },
-        { at: 0.70, tempos: [74, 102, 134, 166] },
-      ],
+      seed: 71,
+      tempoMode: 'shared',
+      segmentCount: 6,
+      variation: 48,
       star2Score: 4000,
       star3Score: 5700,
       star2Sync: 56,
       star3Sync: 76,
     },
   ]);
+
+  const RACES = Object.freeze(
+    LEVEL_SPECS.map((spec) =>
+      Object.freeze({
+        ...spec,
+        baseSpeed: Math.round(spec.speed * 0.8),
+        syncSpeed: spec.speed,
+        slowSpeed: Math.round(spec.speed * 0.48),
+        startBpm: 105,
+        segments: generateTempoSegments(
+          spec.seed,
+          spec.lanes,
+          spec.tempoMode,
+          spec.segmentCount,
+          spec.variation
+        ),
+      })
+    )
+  );
 
   // DOM references
   let canvas = null;
@@ -515,22 +584,6 @@
     },
   };
 
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-  }
-
-  function lerp(a, b, t) {
-    return a + (b - a) * t;
-  }
-
-  function createSeededRandom(seed) {
-    let state = seed >>> 0;
-    return () => {
-      state = (state * 1664525 + 1013904223) >>> 0;
-      return state / 4294967296;
-    };
-  }
-
   function loadProgress() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -609,7 +662,7 @@
    * Build deterministic, always-passable ink blots, ink drops, and gold seals for a race.
    */
   function generateRaceEntities(race) {
-    const rand = createSeededRandom(202600 + race.id * 7919);
+    const rand = createSeededRandom(race.seed * 7919 + race.id * 101);
     const entities = [];
     const { laneHeight } = getLaneMetrics(race.lanes);
 
