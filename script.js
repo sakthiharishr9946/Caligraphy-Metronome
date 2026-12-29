@@ -293,7 +293,7 @@
       speed: 280,
       tolerance: 14,
       pressureUp: 6,
-      pressureDown: 12,
+      pressureDown: 10,
       blotDamage: 16,
       obstacleSpacing: 340,
       moveChance: 0,
@@ -319,7 +319,7 @@
       speed: 320,
       tolerance: 10,
       pressureUp: 9,
-      pressureDown: 12.5,
+      pressureDown: 10,
       blotDamage: 19,
       obstacleSpacing: 315,
       moveChance: 0.48,
@@ -345,7 +345,7 @@
       speed: 360,
       tolerance: 10,
       pressureUp: 11,
-      pressureDown: 13,
+      pressureDown: 10,
       blotDamage: 22,
       obstacleSpacing: 270,
       moveChance: 0.36,
@@ -371,7 +371,7 @@
       speed: 410,
       tolerance: 8,
       pressureUp: 16,
-      pressureDown: 13.5,
+      pressureDown: 8,
       blotDamage: 24,
       obstacleSpacing: 255,
       moveChance: 0.42,
@@ -397,7 +397,7 @@
       speed: 450,
       tolerance: 7,
       pressureUp: 19,
-      pressureDown: 14,
+      pressureDown: 7,
       blotDamage: 26,
       obstacleSpacing: 240,
       moveChance: 0.55,
@@ -1346,9 +1346,9 @@
       run.pressure = Math.max(0, run.pressure - race.pressureDown * dt);
       run.score += 65 * run.multiplier * dt;
     } else if (syncGrade === 'close') {
+      // Close keeps pressure stable (neither cooling nor rising).
       run.offSyncGrace += dt * 0.4;
       run.speed = lerp(run.speed, race.syncSpeed * 0.72, clamp(dt * 4.0, 0, 1));
-      run.pressure = Math.min(100, run.pressure + race.pressureUp * 0.3 * dt);
       run.score += 32 * run.multiplier * dt;
     } else {
       run.offSyncGrace += dt;
@@ -1359,7 +1359,7 @@
       const offBeatSpeed = race.syncSpeed * 0.4;
       const missRatio = clamp((bpmDiff - race.tolerance * 2) / 36, 0, 1);
       run.speed = lerp(run.speed, offBeatSpeed, clamp(dt * 3.8, 0, 1));
-      run.pressure = Math.min(100, run.pressure + race.pressureUp * (0.75 + missRatio * 0.65) * dt);
+      run.pressure = Math.min(100, run.pressure + race.pressureUp * (0.75 + missRatio * 0.75) * dt);
       run.score += 10 * dt;
     }
 
@@ -2264,25 +2264,100 @@
     ctx.fillStyle = PALETTE.creamTop;
     ctx.fillText(gradeMeta.label, 133, 37.5);
 
-    // 2. Pressure bar
-    const pX = 176;
-    const pW = 144;
+    // 2. Pressure Dial (semi-circular analog gauge with green / yellow / red zones)
+    const dialX = 212;
+    const dialY = 43;
+    const dialR = 23;
+    const pNorm = clamp(run.pressure / 100, 0, 1);
+    const inRedZone = pNorm >= 0.72;
+    const zoneColor = pNorm < 0.4 ? PALETTE.jade : pNorm < 0.72 ? '#c98a1c' : PALETTE.redBright;
+
+    ctx.save();
+    // Subtle pulsing warning halo in red zone.
+    if (inRedZone) {
+      const warnPulse = 0.25 + 0.3 * (0.5 + 0.5 * Math.sin(ambientTime * 11));
+      ctx.strokeStyle = `rgba(200, 65, 50, ${warnPulse.toFixed(2)})`;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(dialX, dialY, dialR + 2, Math.PI, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Cream dial backing semi-circle.
+    ctx.fillStyle = PALETTE.creamTop;
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, dialR + 4, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Colored zones along the dial arc: green (0-40%), yellow (40-72%), red (72-100%).
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = 6.5;
+
+    ctx.strokeStyle = '#2e8b57';
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, dialR, Math.PI, Math.PI * 1.4);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#e0a92b';
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, dialR, Math.PI * 1.4, Math.PI * 1.72);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#c83e30';
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, dialR, Math.PI * 1.72, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp outer rim & zone divider ticks.
+    ctx.strokeStyle = inRedZone ? PALETTE.redDark : PALETTE.brownInk;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, dialR + 4, Math.PI, Math.PI * 2);
+    ctx.lineTo(dialX - dialR - 4, dialY);
+    ctx.stroke();
+
+    for (const frac of [0.4, 0.72]) {
+      const ang = Math.PI + frac * Math.PI;
+      ctx.strokeStyle = PALETTE.brownDark;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(dialX + Math.cos(ang) * (dialR - 4.5), dialY + Math.sin(ang) * (dialR - 4.5));
+      ctx.lineTo(dialX + Math.cos(ang) * (dialR + 3.5), dialY + Math.sin(ang) * (dialR + 3.5));
+      ctx.stroke();
+    }
+
+    // Live needle pointing to current pressure.
+    const needleAngle = Math.PI + pNorm * Math.PI;
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(dialX, dialY);
+    ctx.lineTo(
+      dialX + Math.cos(needleAngle) * (dialR - 2),
+      dialY + Math.sin(needleAngle) * (dialR - 2)
+    );
+    ctx.stroke();
+
+    // Brass pivot cap.
+    ctx.fillStyle = PALETTE.goldLight;
+    ctx.strokeStyle = PALETTE.brownDark;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Label & numeric readout beside the dial.
     ctx.textAlign = 'left';
     ctx.font = `700 9.5px ${FONTS.ui}`;
     ctx.fillStyle = PALETTE.brownSoft;
-    ctx.fillText(`PRESSURE  ${Math.round(run.pressure)}%`, pX, 15);
-
-    ctx.fillStyle = 'rgba(61, 40, 27, 0.14)';
-    ctx.fillRect(pX, 27, pW, 18);
-    const pGrad = ctx.createLinearGradient(pX, 0, pX + pW, 0);
-    pGrad.addColorStop(0, PALETTE.gold);
-    pGrad.addColorStop(0.6, '#d97a2e');
-    pGrad.addColorStop(1, PALETTE.redBright);
-    ctx.fillStyle = pGrad;
-    ctx.fillRect(pX, 27, pW * clamp(run.pressure / 100, 0, 1), 18);
-    ctx.strokeStyle = run.pressure > 75 ? PALETTE.redDark : PALETTE.brownInk;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(pX, 27, pW, 18);
+    ctx.fillText('PRESSURE', 250, 15);
+    ctx.font = `400 22px ${FONTS.display}`;
+    ctx.fillStyle = zoneColor;
+    ctx.fillText(`${Math.round(run.pressure)}%`, 250, 37);
 
     // 3. Time left
     ctx.textAlign = 'left';
