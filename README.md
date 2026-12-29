@@ -28,13 +28,13 @@ A 2D rhythm-racing game built with **HTML, CSS, vanilla JavaScript, and HTML5 Ca
 
 ## Five Races
 
-| # | Race | Lanes | Tempo | Focus |
-| --- | --- | --- | --- | --- |
-| 1 | First Stroke | 2 | Shared | Simple obstacles |
-| 2 | Two Hands Two Tempos | 2 | Separate per lane | Moving ink blots |
-| 3 | The Great Blot | 3 | Separate per lane | Dense & great ink blots |
-| 4 | Midnight Cadence | 3 | Shared | Faster blots, high pressure |
-| 5 | The Master's Scroll | 4 | Separate per lane | Tight tempo tolerance, hardest obstacles |
+| # | Race | Paper Theme | Lanes | Tempo | Focus |
+| --- | --- | --- | --- | --- | --- |
+| 1 | First Stroke | Parchment | 2 | Shared | Simple obstacles |
+| 2 | Two Hands Two Tempos | Teal | 2 | Separate per lane | Moving ink blots |
+| 3 | The Great Blot | Red | 3 | Separate per lane | Dense & great ink blots |
+| 4 | Midnight Cadence | Indigo | 3 | Shared | Faster blots, high pressure |
+| 5 | The Master's Scroll | Gold | 4 | Separate per lane | Tight tempo tolerance, hardest obstacles |
 
 ## Running Locally
 

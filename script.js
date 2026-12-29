@@ -66,12 +66,149 @@
     pauseBtn: { x: 896, y: 12, w: 46, h: 34 },
   });
 
+  // Five pre-rendered handmade paper themes: parchment, teal, red, indigo, gold.
+  const PAPER_THEMES = Object.freeze({
+    parchment: Object.freeze({
+      label: 'Parchment',
+      seed: 10111,
+      gradTop: '#fdf8ee',
+      gradMid: '#f2e5c9',
+      gradBottom: '#e1cda4',
+      cloudColor: 'rgba(196, 166, 118, 0.14)',
+      laidLine: 'rgba(110, 82, 48, 0.032)',
+      fiberDark: 'rgba(116, 86, 56, 0.11)',
+      fiberLight: 'rgba(255, 250, 238, 0.34)',
+      speckColor: 'rgba(72, 50, 30, 0.12)',
+      goldFleck: false,
+      vignetteInner: 'rgba(255, 252, 244, 0.24)',
+      vignetteOuter: 'rgba(98, 70, 40, 0.34)',
+      sunCore: 'rgba(232, 134, 68, 0.42)',
+      sunHaloMid: 'rgba(218, 174, 88, 0.18)',
+      sunRing: 'rgba(182, 72, 50, 0.34)',
+      sunDisc: 'rgba(214, 102, 58, 0.34)',
+      mountains: [
+        'rgba(148, 116, 82, 0.20)',
+        'rgba(104, 74, 48, 0.29)',
+        'rgba(62, 40, 24, 0.42)',
+      ],
+      trackTint: 'rgba(253, 248, 238, 0.66)',
+      mistEdge: 'rgba(242, 229, 201, 0.26)',
+    }),
+    teal: Object.freeze({
+      label: 'Teal',
+      seed: 20227,
+      gradTop: '#ebf4ef',
+      gradMid: '#cce1da',
+      gradBottom: '#9abeb5',
+      cloudColor: 'rgba(74, 128, 118, 0.14)',
+      laidLine: 'rgba(38, 78, 72, 0.035)',
+      fiberDark: 'rgba(42, 86, 80, 0.12)',
+      fiberLight: 'rgba(244, 252, 249, 0.36)',
+      speckColor: 'rgba(28, 60, 58, 0.12)',
+      goldFleck: false,
+      vignetteInner: 'rgba(246, 255, 252, 0.20)',
+      vignetteOuter: 'rgba(32, 72, 68, 0.36)',
+      sunCore: 'rgba(242, 208, 134, 0.50)',
+      sunHaloMid: 'rgba(212, 188, 126, 0.20)',
+      sunRing: 'rgba(190, 143, 48, 0.34)',
+      sunDisc: 'rgba(232, 178, 96, 0.42)',
+      mountains: [
+        'rgba(88, 134, 128, 0.22)',
+        'rgba(48, 94, 92, 0.33)',
+        'rgba(24, 58, 58, 0.46)',
+      ],
+      trackTint: 'rgba(246, 252, 249, 0.72)',
+      mistEdge: 'rgba(204, 225, 218, 0.30)',
+    }),
+    red: Object.freeze({
+      label: 'Red',
+      seed: 30341,
+      gradTop: '#fbeae1',
+      gradMid: '#efc7b4',
+      gradBottom: '#d89a82',
+      cloudColor: 'rgba(176, 68, 50, 0.14)',
+      laidLine: 'rgba(128, 42, 30, 0.034)',
+      fiberDark: 'rgba(132, 42, 32, 0.12)',
+      fiberLight: 'rgba(255, 242, 232, 0.32)',
+      speckColor: 'rgba(98, 28, 22, 0.12)',
+      goldFleck: false,
+      vignetteInner: 'rgba(255, 246, 238, 0.20)',
+      vignetteOuter: 'rgba(116, 32, 24, 0.38)',
+      sunCore: 'rgba(252, 222, 148, 0.58)',
+      sunHaloMid: 'rgba(234, 168, 98, 0.22)',
+      sunRing: 'rgba(196, 72, 46, 0.32)',
+      sunDisc: 'rgba(246, 198, 118, 0.48)',
+      mountains: [
+        'rgba(156, 74, 62, 0.22)',
+        'rgba(116, 44, 34, 0.34)',
+        'rgba(72, 24, 18, 0.48)',
+      ],
+      trackTint: 'rgba(253, 246, 238, 0.74)',
+      mistEdge: 'rgba(239, 199, 180, 0.30)',
+    }),
+    indigo: Object.freeze({
+      label: 'Indigo',
+      seed: 40459,
+      gradTop: '#31405e',
+      gradMid: '#212d47',
+      gradBottom: '#141c2e',
+      cloudColor: 'rgba(104, 128, 178, 0.14)',
+      laidLine: 'rgba(205, 218, 245, 0.035)',
+      fiberDark: 'rgba(16, 22, 38, 0.26)',
+      fiberLight: 'rgba(218, 228, 248, 0.15)',
+      speckColor: 'rgba(226, 232, 248, 0.12)',
+      goldFleck: false,
+      vignetteInner: 'rgba(92, 116, 168, 0.12)',
+      vignetteOuter: 'rgba(8, 12, 24, 0.54)',
+      sunCore: 'rgba(253, 244, 214, 0.72)',
+      sunHaloMid: 'rgba(226, 188, 114, 0.24)',
+      sunRing: 'rgba(242, 221, 164, 0.42)',
+      sunDisc: 'rgba(252, 246, 226, 0.80)',
+      mountains: [
+        'rgba(96, 118, 158, 0.32)',
+        'rgba(52, 68, 102, 0.48)',
+        'rgba(20, 28, 48, 0.68)',
+      ],
+      trackTint: 'rgba(244, 236, 220, 0.84)',
+      mistEdge: 'rgba(176, 194, 224, 0.20)',
+    }),
+    gold: Object.freeze({
+      label: 'Gold',
+      seed: 50581,
+      gradTop: '#fdf5d9',
+      gradMid: '#eed896',
+      gradBottom: '#d4b25c',
+      cloudColor: 'rgba(196, 148, 44, 0.16)',
+      laidLine: 'rgba(128, 92, 24, 0.036)',
+      fiberDark: 'rgba(126, 86, 26, 0.12)',
+      fiberLight: 'rgba(255, 250, 224, 0.42)',
+      speckColor: 'rgba(104, 68, 18, 0.12)',
+      goldFleck: true,
+      vignetteInner: 'rgba(255, 250, 226, 0.22)',
+      vignetteOuter: 'rgba(110, 76, 22, 0.38)',
+      sunCore: 'rgba(255, 242, 184, 0.68)',
+      sunHaloMid: 'rgba(218, 148, 56, 0.24)',
+      sunRing: 'rgba(168, 45, 35, 0.32)',
+      sunDisc: 'rgba(232, 120, 56, 0.36)',
+      mountains: [
+        'rgba(168, 124, 48, 0.22)',
+        'rgba(122, 82, 28, 0.34)',
+        'rgba(68, 44, 16, 0.48)',
+      ],
+      trackTint: 'rgba(253, 248, 232, 0.72)',
+      mistEdge: 'rgba(238, 216, 150, 0.30)',
+    }),
+  });
+
+  const PAPER_THEME_KEYS = Object.freeze(Object.keys(PAPER_THEMES));
+
   // Five-race blueprint matching the established design.
   const RACES = Object.freeze([
     {
       id: 1,
       name: 'First Stroke',
       shortMeta: '2 Lanes \u2022 Shared BPM',
+      paperTheme: 'parchment',
       lanes: 2,
       tempoMode: 'shared',
       tolerance: 12,
@@ -87,7 +224,6 @@
       moveChance: 0,
       greatChance: 0,
       blotSpeedBonus: 0,
-      duskTheme: false,
       startBpm: 96,
       segments: [
         { at: 0, tempos: [96, 96] },
@@ -103,6 +239,7 @@
       id: 2,
       name: 'Two Hands Two Tempos',
       shortMeta: '2 Lanes \u2022 Split \u2022 Moving',
+      paperTheme: 'teal',
       lanes: 2,
       tempoMode: 'separate',
       tolerance: 11,
@@ -118,7 +255,6 @@
       moveChance: 0.48,
       greatChance: 0.12,
       blotSpeedBonus: 16,
-      duskTheme: false,
       startBpm: 92,
       segments: [
         { at: 0, tempos: [90, 126] },
@@ -134,6 +270,7 @@
       id: 3,
       name: 'The Great Blot',
       shortMeta: '3 Lanes \u2022 Split \u2022 Dense',
+      paperTheme: 'red',
       lanes: 3,
       tempoMode: 'separate',
       tolerance: 9.5,
@@ -149,7 +286,6 @@
       moveChance: 0.36,
       greatChance: 0.34,
       blotSpeedBonus: 26,
-      duskTheme: false,
       startBpm: 114,
       segments: [
         { at: 0, tempos: [84, 114, 144] },
@@ -165,6 +301,7 @@
       id: 4,
       name: 'Midnight Cadence',
       shortMeta: '3 Lanes \u2022 Fast \u2022 High Pressure',
+      paperTheme: 'indigo',
       lanes: 3,
       tempoMode: 'shared',
       tolerance: 8.5,
@@ -180,7 +317,6 @@
       moveChance: 0.42,
       greatChance: 0.25,
       blotSpeedBonus: 92,
-      duskTheme: true,
       startBpm: 116,
       segments: [
         { at: 0, tempos: [116, 116, 116] },
@@ -197,6 +333,7 @@
       id: 5,
       name: "The Master's Scroll",
       shortMeta: '4 Lanes \u2022 Tight Tolerance',
+      paperTheme: 'gold',
       lanes: 4,
       tempoMode: 'separate',
       tolerance: 6.5,
@@ -212,7 +349,6 @@
       moveChance: 0.55,
       greatChance: 0.32,
       blotSpeedBonus: 105,
-      duskTheme: false,
       startBpm: 108,
       segments: [
         { at: 0, tempos: [78, 108, 136, 162] },
@@ -232,6 +368,9 @@
   let overlayRoot = null;
   let overlayPanels = {};
   let dom = {};
+
+  // Pre-rendered offscreen paper theme canvases (960x540 each)
+  let paperThemeCache = {};
 
   // Single animation loop handle & timing
   let rafId = null;
@@ -1242,88 +1381,208 @@
     }
   }
 
-  // ---- Rendering ----
+  // ---- Pre-Rendered Paper Themes (Fibers + Vignette) ----
 
-  function drawPaperBackdrop(dusk) {
-    const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
-    if (dusk) {
-      grad.addColorStop(0, PALETTE.duskTop);
-      grad.addColorStop(0.55, PALETTE.duskMid);
-      grad.addColorStop(1, PALETTE.duskBottom);
-    } else {
-      grad.addColorStop(0, PALETTE.creamTop);
-      grad.addColorStop(0.55, PALETTE.creamMid);
-      grad.addColorStop(1, PALETTE.creamBottom);
+  function paintPaperThemeToContext(targetCtx, theme) {
+    const w = CANVAS_WIDTH;
+    const h = CANVAS_HEIGHT;
+    const rand = createSeededRandom(theme.seed);
+
+    // Base paper gradient.
+    const grad = targetCtx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, theme.gradTop);
+    grad.addColorStop(0.55, theme.gradMid);
+    grad.addColorStop(1, theme.gradBottom);
+    targetCtx.fillStyle = grad;
+    targetCtx.fillRect(0, 0, w, h);
+
+    // Soft organic mottling clouds for authentic handmade washi depth.
+    for (let i = 0; i < 14; i += 1) {
+      const cx = rand() * w;
+      const cy = rand() * h;
+      const r = 90 + rand() * 190;
+      const cloud = targetCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+      cloud.addColorStop(0, theme.cloudColor);
+      cloud.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      targetCtx.fillStyle = cloud;
+      targetCtx.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Deterministic subtle washi texture lines.
-    const rand = createSeededRandom(440921);
-    ctx.strokeStyle = PALETTE.paperFiber;
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 95; i += 1) {
-      const x = rand() * CANVAS_WIDTH;
-      const y = rand() * CANVAS_HEIGHT;
-      const len = 14 + rand() * 32;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + len, y + (rand() - 0.5) * 6);
-      ctx.stroke();
+    // Subtle laid-paper bamboo screen lines.
+    targetCtx.strokeStyle = theme.laidLine;
+    targetCtx.lineWidth = 1;
+    for (let y = 6; y < h; y += 8) {
+      targetCtx.beginPath();
+      targetCtx.moveTo(0, y);
+      targetCtx.lineTo(w, y);
+      targetCtx.stroke();
+    }
+
+    // Deterministic curved mulberry fibers (dark & light tones).
+    targetCtx.lineCap = 'round';
+    for (let i = 0; i < 220; i += 1) {
+      const x = rand() * w;
+      const y = rand() * h;
+      const len = 10 + rand() * 38;
+      const angle = (rand() - 0.5) * 0.9;
+      const ex = x + Math.cos(angle) * len;
+      const ey = y + Math.sin(angle) * len;
+      const mx = (x + ex) * 0.5 + (rand() - 0.5) * 10;
+      const my = (y + ey) * 0.5 + (rand() - 0.5) * 10;
+
+      targetCtx.strokeStyle = i % 3 === 0 ? theme.fiberLight : theme.fiberDark;
+      targetCtx.lineWidth = 0.6 + rand() * 0.9;
+      targetCtx.beginPath();
+      targetCtx.moveTo(x, y);
+      targetCtx.quadraticCurveTo(mx, my, ex, ey);
+      targetCtx.stroke();
+    }
+
+    // Fine natural paper grain specks.
+    targetCtx.fillStyle = theme.speckColor;
+    for (let i = 0; i < 260; i += 1) {
+      const x = rand() * w;
+      const y = rand() * h;
+      const r = 0.5 + rand() * 1.3;
+      targetCtx.beginPath();
+      targetCtx.arc(x, y, r, 0, Math.PI * 2);
+      targetCtx.fill();
+    }
+
+    // Delicate gold-leaf flecks for the imperial gold paper theme.
+    if (theme.goldFleck) {
+      for (let i = 0; i < 56; i += 1) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const fw = 2 + rand() * 6;
+        const fh = 1.5 + rand() * 4;
+        targetCtx.save();
+        targetCtx.translate(x, y);
+        targetCtx.rotate(rand() * Math.PI);
+        targetCtx.fillStyle = `rgba(255, 240, 174, ${(0.28 + rand() * 0.34).toFixed(2)})`;
+        targetCtx.fillRect(-fw / 2, -fh / 2, fw, fh);
+        targetCtx.restore();
+      }
+    }
+
+    // Soft radial vignette framing the scroll edges.
+    const vignette = targetCtx.createRadialGradient(
+      w * 0.5,
+      h * 0.48,
+      w * 0.22,
+      w * 0.5,
+      h * 0.5,
+      w * 0.62
+    );
+    vignette.addColorStop(0, theme.vignetteInner);
+    vignette.addColorStop(1, theme.vignetteOuter);
+    targetCtx.fillStyle = vignette;
+    targetCtx.fillRect(0, 0, w, h);
+  }
+
+  function preRenderPaperThemes() {
+    paperThemeCache = {};
+    for (let i = 0; i < PAPER_THEME_KEYS.length; i += 1) {
+      const key = PAPER_THEME_KEYS[i];
+      const theme = PAPER_THEMES[key];
+      let offscreen = null;
+      if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+        const el = document.createElement('canvas');
+        if (el && typeof el.getContext === 'function') {
+          el.width = CANVAS_WIDTH;
+          el.height = CANVAS_HEIGHT;
+          const offCtx = el.getContext('2d');
+          if (offCtx) {
+            paintPaperThemeToContext(offCtx, theme);
+            offscreen = el;
+          }
+        }
+      }
+      paperThemeCache[key] = offscreen;
     }
   }
 
-  function drawParallaxMountains(scrollX, dusk) {
-    // Rising sun / pale moon disc.
-    const sunX = 760;
-    const sunY = 108;
-    const sunGlow = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 92);
-    if (dusk) {
-      sunGlow.addColorStop(0, 'rgba(253, 248, 238, 0.65)');
-      sunGlow.addColorStop(0.5, 'rgba(226, 188, 99, 0.2)');
-      sunGlow.addColorStop(1, 'rgba(226, 188, 99, 0)');
-    } else {
-      sunGlow.addColorStop(0, 'rgba(226, 188, 99, 0.36)');
-      sunGlow.addColorStop(0.5, 'rgba(200, 65, 50, 0.11)');
-      sunGlow.addColorStop(1, 'rgba(200, 65, 50, 0)');
+  function getThemeByKey(themeKey) {
+    return PAPER_THEMES[themeKey] || PAPER_THEMES.parchment;
+  }
+
+  function drawPaperBackdrop(themeKey) {
+    const key = PAPER_THEMES[themeKey] ? themeKey : 'parchment';
+    const cached = paperThemeCache[key];
+    if (cached && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(cached, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      return;
     }
+    paintPaperThemeToContext(ctx, PAPER_THEMES[key]);
+  }
+
+  function drawSunAndMountains(themeKey, scrollX) {
+    const theme = getThemeByKey(themeKey);
+
+    // Sun (or luminous midnight moon on indigo theme) with radial halo & ring.
+    const sunX = 762;
+    const sunY = 104;
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 112);
+    sunGlow.addColorStop(0, theme.sunCore);
+    sunGlow.addColorStop(0.45, theme.sunHaloMid);
+    sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = sunGlow;
-    ctx.fillRect(sunX - 100, 48, 200, 120);
+    ctx.fillRect(sunX - 120, Math.max(0, sunY - 112), 240, 224);
 
     ctx.beginPath();
-    ctx.arc(sunX, sunY, dusk ? 26 : 30, 0, Math.PI * 2);
-    ctx.fillStyle = dusk ? 'rgba(253, 248, 238, 0.52)' : 'rgba(200, 65, 50, 0.2)';
+    ctx.arc(sunX, sunY, 31, 0, Math.PI * 2);
+    ctx.fillStyle = theme.sunDisc;
     ctx.fill();
 
-    // Two tiled sumi-e mountain layers.
-    const drawRidge = (offset, baseY, amp, freq, color) => {
+    ctx.strokeStyle = theme.sunRing;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Three tiled parallax brush-wash mountain layers (far -> mid -> near).
+    const layers = [
+      { speed: 0.08, phase: 40, baseY: 152, amp: 44, freq: 0.0072, color: theme.mountains[0] },
+      { speed: 0.19, phase: 225, baseY: 154, amp: 32, freq: 0.0108, color: theme.mountains[1] },
+      { speed: 0.36, phase: 510, baseY: 158, amp: 22, freq: 0.0155, color: theme.mountains[2] },
+    ];
+
+    for (let i = 0; i < layers.length; i += 1) {
+      const layer = layers[i];
+      const offset = scrollX * layer.speed + layer.phase;
+
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(0, LAYOUT.trackTop + 8);
-      for (let x = 0; x <= CANVAS_WIDTH; x += 24) {
+      ctx.moveTo(0, LAYOUT.trackTop + 10);
+      for (let x = 0; x <= CANVAS_WIDTH; x += 20) {
         const wx = x + offset;
         const h =
-          Math.sin(wx * freq) * amp +
-          Math.sin(wx * freq * 2.17 + 1.4) * (amp * 0.45) +
-          Math.cos(wx * freq * 0.53) * (amp * 0.35);
-        ctx.lineTo(x, baseY - Math.abs(h));
+          Math.sin(wx * layer.freq) * layer.amp +
+          Math.sin(wx * layer.freq * 2.13 + 1.4) * (layer.amp * 0.44) +
+          Math.cos(wx * layer.freq * 0.57 + 0.6) * (layer.amp * 0.32);
+        ctx.lineTo(x, layer.baseY - Math.abs(h));
       }
-      ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackTop + 8);
+      ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackTop + 10);
       ctx.closePath();
-      ctx.fillStyle = color;
+      ctx.fillStyle = layer.color;
       ctx.fill();
       ctx.restore();
-    };
+    }
 
-    drawRidge(scrollX * 0.12, 152, 42, 0.008, dusk ? 'rgba(61, 40, 27, 0.28)' : PALETTE.mistFar);
-    drawRidge(scrollX * 0.26 + 210, 156, 30, 0.012, dusk ? 'rgba(44, 29, 20, 0.38)' : PALETTE.mistMid);
+    // Soft mist band along the foot of the near mountain ridge.
+    const mistGrad = ctx.createLinearGradient(0, 126, 0, LAYOUT.trackTop + 2);
+    mistGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    mistGrad.addColorStop(1, theme.mistEdge);
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, 126, CANVAS_WIDTH, LAYOUT.trackTop - 124);
   }
 
   function drawLanes(race, distance, ratio) {
     const { laneHeight, centers } = getLaneMetrics(race.lanes);
+    const theme = getThemeByKey(race.paperTheme);
 
-    // Subtle track background band.
-    ctx.fillStyle = race.duskTheme ? 'rgba(247, 238, 220, 0.72)' : 'rgba(253, 248, 238, 0.62)';
+    // Subtle track background band tuned for contrast on every paper theme.
+    ctx.fillStyle = theme.trackTint;
     ctx.fillRect(0, LAYOUT.trackTop, CANVAS_WIDTH, LAYOUT.trackHeight);
 
     for (let i = 0; i < race.lanes; i += 1) {
@@ -2009,8 +2268,8 @@
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     if (gameState === STATES.MENU || !run) {
-      drawPaperBackdrop(false);
-      drawParallaxMountains(ambientScroll, false);
+      drawPaperBackdrop('parchment');
+      drawSunAndMountains('parchment', ambientScroll);
       drawLanes(RACES[0], ambientScroll * 2.2, 0);
       drawMiniLantern(80, 78, 1.15);
       drawMiniLantern(CANVAS_WIDTH - 80, 78, 1.15);
@@ -2030,8 +2289,8 @@
       ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
     }
 
-    drawPaperBackdrop(race.duskTheme);
-    drawParallaxMountains(run.distance, race.duskTheme);
+    drawPaperBackdrop(race.paperTheme);
+    drawSunAndMountains(race.paperTheme, run.distance);
     drawLanes(race, run.distance, ratio);
 
     // Draw brush wake trail.
@@ -2174,6 +2433,7 @@
     };
 
     progress = loadProgress();
+    preRenderPaperThemes();
     bindListeners();
     openMenu();
 
@@ -2191,6 +2451,8 @@
       storageKey: STORAGE_KEY,
       races: RACES,
       states: STATES,
+      paperThemes: PAPER_THEME_KEYS,
+      getPaperThemeCache: () => ({ ...paperThemeCache }),
       getState: () => gameState,
       getRun: () => run,
       getLastResult: () => lastResult,
