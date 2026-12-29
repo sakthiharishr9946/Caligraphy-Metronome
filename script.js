@@ -910,25 +910,52 @@
     }
   }
 
+  const RACE_KANJI = Object.freeze(['\u4E00', '\u4E8C', '\u58A8', '\u591C', '\u6975']);
+  let resetArmedUntil = 0;
+
+  function isRaceUnlocked(raceIndex) {
+    if (raceIndex <= 0) return true;
+    const prevRace = RACES[raceIndex - 1];
+    return prevRace ? getRaceProgress(prevRace.id).stars >= 1 : false;
+  }
+
+  function updateResetButtonUi() {
+    if (!dom.resetProgressBtn) return;
+    const armed = Date.now() < resetArmedUntil;
+    dom.resetProgressBtn.textContent = armed ? 'Click again to reset (3s)' : 'Reset Progress';
+    if (dom.resetProgressBtn.classList) {
+      dom.resetProgressBtn.classList.toggle('is-armed', armed);
+    }
+  }
+
   function renderMenuOverlay() {
     if (!dom.levelGrid) return;
     const html = RACES.map((race, idx) => {
       const saved = getRaceProgress(race.id);
+      const unlocked = isRaceUnlocked(idx);
+      const kanji = RACE_KANJI[idx] || String(race.id);
       return `
         <button
           type="button"
-          class="level-card"
+          class="level-card${unlocked ? '' : ' level-card--locked'}"
           data-action="select-race"
           data-race-index="${idx}"
-          aria-label="Race ${race.id}: ${escapeHtml(race.name)}"
+          ${unlocked ? '' : 'disabled aria-disabled="true"'}
+          aria-label="Race ${race.id}: ${escapeHtml(race.name)}${unlocked ? '' : ' (Locked)'}"
         >
           <div class="level-card__top">
             <span class="level-card__num">${race.id}</span>
-            <span class="level-card__stars">${starsHtml(saved.stars)}</span>
+            <span class="level-card__stars">${unlocked ? starsHtml(saved.stars) : '\uD83D\uDD12'}</span>
           </div>
+          <div class="level-card__kanji" aria-hidden="true">${kanji}</div>
           <div class="level-card__name">${escapeHtml(race.name)}</div>
-          <div class="level-card__meta">${escapeHtml(race.shortMeta)}</div>
-          <div class="level-card__best">${saved.bestScore > 0 ? `Best: ${saved.bestScore.toLocaleString()}` : 'Not raced yet'}</div>
+          <div class="level-card__best">${
+            !unlocked
+              ? `Finish Race ${race.id - 1}`
+              : saved.bestScore > 0
+                ? `Best: ${saved.bestScore.toLocaleString()}`
+                : 'Ready to race'
+          }</div>
         </button>
       `;
     }).join('');
@@ -937,6 +964,7 @@
     if (dom.menuTotalStars) {
       dom.menuTotalStars.textContent = `${getTotalStars()} / ${RACES.length * 3} \u2605`;
     }
+    updateResetButtonUi();
   }
 
   function buildStatsHtml(items) {
@@ -1254,7 +1282,18 @@
     const action = target.getAttribute('data-action');
     if (action === 'select-race') {
       const idx = Number(target.getAttribute('data-race-index'));
-      if (Number.isFinite(idx)) startRace(idx);
+      if (Number.isFinite(idx) && isRaceUnlocked(idx)) startRace(idx);
+    } else if (action === 'reset-progress') {
+      const now = Date.now();
+      if (now < resetArmedUntil) {
+        resetArmedUntil = 0;
+        progress = {};
+        saveProgress();
+        renderMenuOverlay();
+      } else {
+        resetArmedUntil = now + 3000;
+        updateResetButtonUi();
+      }
     } else if (action === 'start-default') {
       startRace(0);
     } else if (action === 'resume') {
@@ -3006,6 +3045,34 @@
       drawLanes(RACES[0], ambientScroll * 2.2, 0);
       drawMiniLantern(80, 78, 1.15);
       drawMiniLantern(CANVAS_WIDTH - 80, 78, 1.15);
+
+      // Swinging menu metronome centerpiece behind the hanging scroll cards.
+      ctx.save();
+      ctx.translate(CANVAS_WIDTH / 2, 118);
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = PALETTE.red;
+      ctx.beginPath();
+      ctx.moveTo(-34, 42);
+      ctx.lineTo(-14, -46);
+      ctx.lineTo(14, -46);
+      ctx.lineTo(34, 42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.brownDark;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.rotate(Math.sin(ambientTime * 2.6) * 0.58);
+      ctx.strokeStyle = PALETTE.brownDark;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 32);
+      ctx.lineTo(0, -68);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldLight;
+      ctx.fillRect(-10, -40, 20, 13);
+      ctx.restore();
+
       // Soft atmospheric rail preview along bottom.
       ctx.fillStyle = 'rgba(244, 234, 212, 0.72)';
       ctx.fillRect(0, 444, CANVAS_WIDTH, CANVAS_HEIGHT - 444);
@@ -3201,6 +3268,7 @@
     dom = {
       levelGrid: document.getElementById('levelGrid'),
       menuTotalStars: document.getElementById('menuTotalStars'),
+      resetProgressBtn: document.getElementById('resetProgressBtn'),
       pausedRaceLabel: document.getElementById('pausedRaceLabel'),
       completeTitle: document.getElementById('completeTitle'),
       completeStars: document.getElementById('completeStars'),

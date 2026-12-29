@@ -70,9 +70,14 @@
                   <div id="levelGrid" class="level-grid" role="list" aria-label="Choose a race"></div>
                   <div class="overlay-actions overlay-actions--menu">
                     <div class="total-stars" id="menuTotalStars" aria-label="Total stars earned">0 / 15 ★</div>
-                    <button type="button" class="btn btn--primary" data-action="start-default">
-                      Start Race 1
-                    </button>
+                    <div class="menu-btn-group">
+                      <button type="button" class="btn btn--ghost btn--reset" id="resetProgressBtn" data-action="reset-progress">
+                        Reset Progress
+                      </button>
+                      <button type="button" class="btn btn--primary" data-action="start-default">
+                        Start Race 1
+                      </button>
+                    </div>
                   </div>
                 </div>
               </section>
