@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Caligraphy Metronome</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="desk" aria-label="Caligraphy Metronome game">
+    <div class="scroll-frame">
+      <div class="scroll-rod scroll-rod--left" aria-hidden="true"></div>
+      <div class="canvas-wrap">
+        <canvas
+          id="gameCanvas"
+          width="960"
+          height="540"
+          aria-label="Caligraphy Metronome canvas"
+        >
+          Your browser does not support the HTML5 canvas element.
+        </canvas>
+      </div>
+      <div class="scroll-rod scroll-rod--right" aria-hidden="true"></div>
+    </div>
+    <p class="desk-caption" aria-hidden="true">
+      A / D or &larr; / &rarr; BPM &nbsp;&bull;&nbsp; W / S or &uarr; / &darr; Lanes &nbsp;&bull;&nbsp; Tempo Rail
+    </p>
+  </main>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
