@@ -972,20 +972,24 @@
     }
   }
 
+  const STAR_MAX_HITS = Object.freeze([2, 2, 1, 1, 1]);
+  const STAR_MIN_TIME = Object.freeze([18, 14, 12, 8, 6]);
+
   function finishRace() {
     if (!run) return;
     const race = run.race;
-    const finalScore = Math.round(
-      run.score + run.timeLeft * 25 + Math.max(0, 100 - run.pressure) * 6 + run.sealsCollected * 80
-    );
+    const timeBonus = Math.round(run.timeLeft * 20);
+    const noHitBonus = run.blotsHit === 0 ? 300 : 0;
+    const finalScore = Math.round(run.score) + timeBonus + noHitBonus;
     const syncPct = Math.round(
       clamp((run.syncTime / Math.max(0.1, run.elapsed)) * 100, 0, 100)
     );
 
+    const maxHits = STAR_MAX_HITS[run.raceIndex];
+    const minTime = STAR_MIN_TIME[run.raceIndex];
     let stars = 1;
-    if (syncPct >= race.star2Sync || finalScore >= race.star2Score) stars = 2;
-    if (syncPct >= race.star3Sync && finalScore >= race.star3Score) stars = 3;
-    else if (syncPct >= race.star3Sync + 12) stars = 3;
+    if (run.blotsHit <= maxHits) stars = 2;
+    if (run.blotsHit <= maxHits && run.timeLeft >= minTime) stars = 3;
 
     const prev = getRaceProgress(race.id);
     const isNewBest = finalScore > prev.bestScore;
@@ -999,9 +1003,14 @@
     lastResult = {
       race,
       score: finalScore,
+      baseScore: Math.round(run.score),
+      timeBonus,
+      noHitBonus,
       bestScore: progress[race.id].bestScore,
       isNewBest,
       stars,
+      maxHits,
+      minTime,
       syncPct,
       timeLeft: run.timeLeft,
       drops: run.dropsCollected,
@@ -1016,9 +1025,9 @@
       if (dom.victoryStats) {
         dom.victoryStats.innerHTML = buildStatsHtml([
           { label: 'Finale Score', value: finalScore.toLocaleString() },
-          { label: 'Total Best', value: getTotalBestScore().toLocaleString() },
+          { label: 'Time + No-Hit', value: `+${timeBonus} / +${noHitBonus}` },
           { label: 'Total Stars', value: `${getTotalStars()} / ${RACES.length * 3}` },
-          { label: 'Sync Rate', value: `${syncPct}%` },
+          { label: 'Hits / Time', value: `${run.blotsHit} / ${run.timeLeft.toFixed(1)}s` },
         ]);
       }
       if (dom.victorySummary) {
@@ -1041,8 +1050,8 @@
         dom.completeStats.innerHTML = buildStatsHtml([
           { label: 'Score', value: finalScore.toLocaleString() + (isNewBest ? ' \u2605' : '') },
           { label: 'Best', value: progress[race.id].bestScore.toLocaleString() },
-          { label: 'Sync', value: `${syncPct}%` },
-          { label: 'Time Left', value: `${run.timeLeft.toFixed(1)}s` },
+          { label: 'Time + No-Hit', value: `+${timeBonus} / +${noHitBonus}` },
+          { label: `Hits\u2264${maxHits} / \u2265${minTime}s`, value: `${run.blotsHit} / ${run.timeLeft.toFixed(1)}s` },
         ]);
       }
       setState(STATES.LEVEL_COMPLETE);
@@ -1053,15 +1062,7 @@
     if (!run) return;
     run.failReason = reason;
     const pct = Math.round(clamp((run.distance / run.race.length) * 100, 0, 100));
-    const finalScore = Math.round(run.score);
     const saved = getRaceProgress(run.race.id);
-    if (finalScore > saved.bestScore) {
-      progress[run.race.id] = {
-        ...saved,
-        bestScore: finalScore,
-      };
-      saveProgress();
-    }
 
     const isTime = reason === 'time';
     if (dom.gameoverReasonBadge) {
@@ -1072,14 +1073,14 @@
     }
     if (dom.gameoverMeta) {
       dom.gameoverMeta.textContent = isTime
-        ? 'The lantern scroll ran out of time before the finish gate.'
-        : 'Pressure overflowed from off-tempo riding or ink blot hits.';
+        ? 'Time ran out before reaching the finish gate.'
+        : 'Pressure reached 100% from off-tempo riding or ink blot hits.';
     }
     if (dom.gameoverStats) {
       dom.gameoverStats.innerHTML = buildStatsHtml([
         { label: 'Progress', value: `${pct}%` },
-        { label: 'Score', value: finalScore.toLocaleString() },
-        { label: 'Best', value: getRaceProgress(run.race.id).bestScore.toLocaleString() },
+        { label: 'Run Score', value: Math.round(run.score).toLocaleString() },
+        { label: 'Saved Best', value: saved.bestScore.toLocaleString() },
       ]);
     }
     setState(STATES.GAMEOVER);
