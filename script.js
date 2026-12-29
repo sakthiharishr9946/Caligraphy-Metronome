@@ -1384,6 +1384,32 @@
     }
   }
 
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function onCanvasWheel(e) {
+    if (gameState !== STATES.PLAYING || !run) return;
+    e.preventDefault();
+    sound.unlock();
+    const step = e.shiftKey || keys.shift ? 1 : 4;
+    const dir = e.deltaY < 0 ? 1 : -1;
+    run.bpm = clamp(Math.round(run.bpm + dir * step), BPM_MIN, BPM_MAX);
+  }
+
+  function onTouchControlsClick(e) {
+    const btn = e.target.closest('[data-touch-action]');
+    if (!btn || gameState !== STATES.PLAYING || !run) return;
+    sound.unlock();
+    const action = btn.getAttribute('data-touch-action');
+    const step = keys.shift ? 1 : 4;
+    if (action === 'bpm-down') run.bpm = clamp(Math.round(run.bpm - step), BPM_MIN, BPM_MAX);
+    else if (action === 'bpm-up') run.bpm = clamp(Math.round(run.bpm + step), BPM_MIN, BPM_MAX);
+    else if (action === 'lane-up') switchLane(-1);
+    else if (action === 'lane-down') switchLane(1);
+  }
+
   function bindListeners() {
     if (listenersBound) return;
     listenersBound = true;
@@ -1392,9 +1418,12 @@
     window.addEventListener('blur', onWindowBlur);
     canvas.addEventListener('pointerdown', onCanvasPointerDown);
     canvas.addEventListener('pointermove', onCanvasPointerMove);
+    canvas.addEventListener('wheel', onCanvasWheel, { passive: false });
     window.addEventListener('pointerup', onCanvasPointerUp);
     window.addEventListener('pointercancel', onCanvasPointerUp);
     overlayRoot.addEventListener('click', onOverlayClick);
+    const touchBar = document.querySelector && document.querySelector('.touch-controls');
+    if (touchBar) touchBar.addEventListener('click', onTouchControlsClick);
   }
 
   // ---- Simulation Step ----
@@ -3159,7 +3188,7 @@
     const { laneHeight, centers } = getLaneMetrics(race.lanes);
 
     ctx.save();
-    if (run.shakeTimer > 0) {
+    if (run.shakeTimer > 0 && !prefersReducedMotion) {
       const mag = run.shakeMag * clamp(run.shakeTimer / 0.36, 0, 1);
       ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
     }
@@ -3299,6 +3328,7 @@
   }
 
   function drawVictoryPetals(time) {
+    if (prefersReducedMotion) return;
     const count = 38;
     const colors = ['#f6cdd2', '#e2bc63', '#fdf2dc', '#d85f52'];
     for (let i = 0; i < count; i += 1) {
