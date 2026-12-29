@@ -1366,59 +1366,65 @@
     if (run.hitFlash > 0) run.hitFlash = Math.max(0, run.hitFlash - dt);
     if (run.shakeTimer > 0) run.shakeTimer = Math.max(0, run.shakeTimer - dt);
 
-    // Four-tier sync physics: perfect / in_sync / close / off_beat.
-    // Speed eases down to 40% of race speed when off-beat, or stays slowed during 0.8s blot hit recovery.
+    // Synchronized scoring & multiplier:
+    // +40 * level * multiplier points/sec while synchronized (in_sync or perfect).
+    // Multiplier increases by 0.5 every 4s up to 2.5; resets to 1 on hit or off-beat.
     const slowCap = run.hitSlowTimer > 0 ? race.syncSpeed * 0.45 : Infinity;
     if (syncGrade === 'perfect') {
       run.offSyncGrace = 0;
       run.perfectTime += dt;
       run.syncTime += dt;
-      run.syncStreak += dt * 1.15;
-      run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.0), 1, 4);
+      run.syncStreak += dt;
+      run.multiplier = Math.min(2.5, 1 + Math.floor(run.syncStreak / 4) * 0.5);
       run.speed = lerp(run.speed, Math.min(race.syncSpeed, slowCap), clamp(dt * 5.0, 0, 1));
       run.pressure = Math.max(0, run.pressure - race.pressureDown * 1.25 * dt);
-      run.score += 82 * run.multiplier * dt;
+      run.score += 40 * race.id * run.multiplier * dt;
     } else if (syncGrade === 'in_sync') {
       run.offSyncGrace = 0;
       run.syncTime += dt;
       run.syncStreak += dt;
-      run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.2), 1, 4);
+      run.multiplier = Math.min(2.5, 1 + Math.floor(run.syncStreak / 4) * 0.5);
       run.speed = lerp(run.speed, Math.min(race.syncSpeed * 0.94, slowCap), clamp(dt * 4.5, 0, 1));
       run.pressure = Math.max(0, run.pressure - race.pressureDown * dt);
-      run.score += 65 * run.multiplier * dt;
+      run.score += 40 * race.id * run.multiplier * dt;
     } else if (syncGrade === 'close') {
-      // Close keeps pressure stable (neither cooling nor rising).
-      run.offSyncGrace += dt * 0.4;
+      // Close keeps pressure stable and holds current streak/multiplier without advancing it.
+      run.offSyncGrace = 0;
       run.speed = lerp(run.speed, Math.min(race.syncSpeed * 0.72, slowCap), clamp(dt * 4.0, 0, 1));
-      run.score += 32 * run.multiplier * dt;
     } else {
+      // Off-beat immediately resets streak & multiplier back to 1.
+      run.syncStreak = 0;
+      run.multiplier = 1;
       run.offSyncGrace += dt;
-      if (run.offSyncGrace > 0.35) {
-        run.syncStreak = Math.max(0, run.syncStreak - dt * 1.4);
-        run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.2), 1, 4);
-      }
       const offBeatSpeed = race.syncSpeed * 0.4;
       const missRatio = clamp((bpmDiff - race.tolerance * 2) / 36, 0, 1);
       run.speed = lerp(run.speed, Math.min(offBeatSpeed, slowCap), clamp(dt * 3.8, 0, 1));
       run.pressure = Math.min(100, run.pressure + race.pressureUp * (0.75 + missRatio * 0.75) * dt);
-      run.score += 10 * dt;
     }
 
     // Advance scroll distance.
     run.distance += run.speed * dt;
 
-    // Brush-ink wake trail behind sled.
+    // Brush-ink trail behind sled (gold when perfect, jade green when in sync, sumi ink otherwise).
     const { centers, laneHeight } = getLaneMetrics(race.lanes);
     const sledY = LAYOUT.trackTop + (run.lanePos + 0.5) * laneHeight;
     run.trailTimer -= dt;
     if (run.trailTimer <= 0) {
-      run.trailTimer = 0.032;
+      run.trailTimer = 0.022;
+      const trailColor =
+        syncGrade === 'perfect'
+          ? PALETTE.goldLight
+          : syncGrade === 'in_sync'
+            ? '#2e9e62'
+            : 'rgba(61, 40, 27, 0.55)';
       run.trail.push({
         x: LAYOUT.sledX - 24,
-        y: sledY + (laneHeight * 0.14),
-        life: 0.42,
-        color: inSync ? PALETTE.goldLight : PALETTE.brownInk,
-        size: inSync ? 5.5 : 4,
+        y: sledY + laneHeight * 0.14,
+        life: syncGrade === 'off_beat' ? 0.3 : 0.56,
+        maxLife: syncGrade === 'off_beat' ? 0.3 : 0.56,
+        color: trailColor,
+        accent: syncGrade === 'perfect' ? '#fff2b6' : syncGrade === 'in_sync' ? PALETTE.goldLight : null,
+        size: syncGrade === 'perfect' ? 7 : syncGrade === 'in_sync' ? 5.8 : 3.6,
       });
     }
     for (let i = run.trail.length - 1; i >= 0; i -= 1) {
@@ -2554,16 +2560,29 @@
     ctx.fillStyle = run.timeLeft <= 10 ? PALETTE.redBright : PALETTE.brownDark;
     ctx.fillText(`${run.timeLeft.toFixed(1)}s`, 338, 37);
 
-    // 4. Score & Multiplier
+    // 4. Score & Multiplier (1.0x -> 1.5x -> 2.0x -> 2.5x)
+    const multLabel = Number.isInteger(run.multiplier)
+      ? `${run.multiplier}.0`
+      : run.multiplier.toFixed(1);
     ctx.textAlign = 'left';
     ctx.font = `700 9.5px ${FONTS.ui}`;
     ctx.fillStyle = PALETTE.brownSoft;
-    ctx.fillText(`SCORE   \u00D7${run.multiplier}`, 432, 15);
+    ctx.fillText('SCORE', 432, 15);
+    ctx.fillStyle = run.multiplier >= 2 ? PALETTE.gold : run.multiplier > 1 ? PALETTE.jade : PALETTE.brownSoft;
+    ctx.fillText(`\u00D7${multLabel}`, 474, 15);
+
     ctx.font = `400 22px ${FONTS.display}`;
     ctx.fillStyle = PALETTE.brownDark;
     ctx.fillText(Math.round(run.score).toLocaleString(), 432, 37);
 
-    // 5. Scroll Progress bar
+    // Subtle 4s multiplier fill pip bar directly under the multiplier badge.
+    const streakFrac = run.multiplier >= 2.5 ? 1 : (run.syncStreak % 4) / 4;
+    ctx.fillStyle = 'rgba(61, 40, 27, 0.14)';
+    ctx.fillRect(508, 12, 48, 5);
+    ctx.fillStyle = run.multiplier >= 2.5 ? PALETTE.goldLight : PALETTE.jade;
+    ctx.fillRect(508, 12, 48 * streakFrac, 5);
+
+    // 5. Scroll Progress bar with gate markers
     const prX = 582;
     const prW = 248;
     ctx.textAlign = 'left';
@@ -2571,24 +2590,52 @@
     ctx.fillStyle = PALETTE.brownSoft;
     ctx.fillText(`PROGRESS  ${Math.round(ratio * 100)}%   (${race.id}. ${race.name})`, prX, 15);
 
-    ctx.fillStyle = 'rgba(61, 40, 27, 0.14)';
+    ctx.fillStyle = 'rgba(61, 40, 27, 0.15)';
     ctx.fillRect(prX, 29, prW, 14);
-    ctx.fillStyle = PALETTE.red;
+    const barGrad = ctx.createLinearGradient(prX, 0, prX + prW, 0);
+    barGrad.addColorStop(0, PALETTE.red);
+    barGrad.addColorStop(1, PALETTE.goldLight);
+    ctx.fillStyle = barGrad;
     ctx.fillRect(prX, 29, prW * ratio, 14);
     ctx.strokeStyle = PALETTE.brownInk;
     ctx.lineWidth = 1.4;
     ctx.strokeRect(prX, 29, prW, 14);
 
-    // Segment shift notches on the progress bar.
+    // Gate markers along the progress bar (tempo shift gates + passed highlight).
     for (let s = 1; s < race.segments.length; s += 1) {
-      const sx = prX + prW * race.segments[s].at;
-      ctx.strokeStyle = PALETTE.goldLight;
+      const segAt = race.segments[s].at;
+      const gx = prX + prW * segAt;
+      const passed = ratio >= segAt;
+      ctx.strokeStyle = passed ? PALETTE.goldLight : PALETTE.brownDark;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(sx, 27);
-      ctx.lineTo(sx, 45);
+      ctx.moveTo(gx, 26);
+      ctx.lineTo(gx, 46);
+      ctx.stroke();
+
+      // Diamond gate marker finial sitting on top of the bar.
+      ctx.fillStyle = passed ? '#2e9e62' : PALETTE.goldLight;
+      ctx.strokeStyle = PALETTE.brownDark;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(gx, 21);
+      ctx.lineTo(gx + 4, 25);
+      ctx.lineTo(gx, 29);
+      ctx.lineTo(gx - 4, 25);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
     }
+
+    // Sliding sled marker pip along the progress bar.
+    const sledMarkerX = prX + prW * ratio;
+    ctx.fillStyle = run.inSync ? '#2e9e62' : PALETTE.red;
+    ctx.strokeStyle = PALETTE.creamTop;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(sledMarkerX, 36, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     // Mini lantern at finish end of progress bar.
     drawMiniLantern(prX + prW + 4, 36, 0.62);
@@ -2900,15 +2947,38 @@
     drawSunAndMountains(race.paperTheme, run.distance);
     drawLanes(race, run.distance, ratio);
 
-    // Draw brush wake trail.
+    // Draw tapered brush ink trail (jade green in sync, gold on perfect).
     for (let i = 0; i < run.trail.length; i += 1) {
       const t = run.trail[i];
+      const maxLife = t.maxLife || 0.42;
+      const frac = clamp(t.life / maxLife, 0, 1);
+
+      if (i > 0) {
+        const prev = run.trail[i - 1];
+        ctx.save();
+        ctx.globalAlpha = frac * 0.62;
+        ctx.strokeStyle = t.color;
+        ctx.lineWidth = Math.max(1.2, t.size * frac * 1.4);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(prev.x, prev.y);
+        ctx.lineTo(t.x, t.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
-      ctx.globalAlpha = clamp(t.life / 0.42, 0, 1) * 0.55;
+      ctx.globalAlpha = frac * 0.72;
       ctx.fillStyle = t.color;
       ctx.beginPath();
-      ctx.arc(t.x, t.y, t.size * (t.life / 0.42), 0, Math.PI * 2);
+      ctx.arc(t.x, t.y, t.size * frac, 0, Math.PI * 2);
       ctx.fill();
+      if (t.accent) {
+        ctx.fillStyle = t.accent;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y - t.size * 0.18 * frac, Math.max(1, t.size * 0.38 * frac), 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
