@@ -420,7 +420,7 @@
         ...spec,
         baseSpeed: Math.round(spec.speed * 0.8),
         syncSpeed: spec.speed,
-        slowSpeed: Math.round(spec.speed * 0.48),
+        slowSpeed: Math.round(spec.speed * 0.4),
         startBpm: BPM_START_HANDLE,
         segments: generateTempoSegments(
           spec.seed,
@@ -791,7 +791,9 @@
       lanePos: startLane,
       speed: race.baseSpeed * 0.65,
       inSync: false,
+      syncGrade: 'off_beat',
       syncTime: 0,
+      perfectTime: 0,
       syncStreak: 0,
       offSyncGrace: 0,
       multiplier: 1,
@@ -1267,7 +1269,16 @@
     const ratio = clamp(run.distance / race.length, 0, 1);
     const targetBpm = getLaneTargetBpm(race, ratio, run.lane);
     const bpmDiff = Math.abs(run.bpm - targetBpm);
-    const inSync = bpmDiff <= race.tolerance;
+    const syncGrade =
+      bpmDiff <= race.tolerance * 0.4
+        ? 'perfect'
+        : bpmDiff <= race.tolerance
+          ? 'in_sync'
+          : bpmDiff <= race.tolerance * 2
+            ? 'close'
+            : 'off_beat';
+    const inSync = syncGrade === 'perfect' || syncGrade === 'in_sync';
+    run.syncGrade = syncGrade;
     run.inSync = inSync;
 
     // In-level countdown (3 -> 2 -> 1 -> GO!) before timers & hazards engage.
@@ -1315,27 +1326,41 @@
     if (run.hitFlash > 0) run.hitFlash = Math.max(0, run.hitFlash - dt);
     if (run.shakeTimer > 0) run.shakeTimer = Math.max(0, run.shakeTimer - dt);
 
-    // Sync, speed, pressure, and scoring.
-    if (inSync) {
+    // Four-tier sync physics: perfect / in_sync / close / off_beat.
+    // Speed eases down to 40% of race speed when off-beat.
+    if (syncGrade === 'perfect') {
+      run.offSyncGrace = 0;
+      run.perfectTime += dt;
+      run.syncTime += dt;
+      run.syncStreak += dt * 1.15;
+      run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.0), 1, 4);
+      run.speed = lerp(run.speed, race.syncSpeed, clamp(dt * 5.0, 0, 1));
+      run.pressure = Math.max(0, run.pressure - race.pressureDown * 1.25 * dt);
+      run.score += 82 * run.multiplier * dt;
+    } else if (syncGrade === 'in_sync') {
       run.offSyncGrace = 0;
       run.syncTime += dt;
       run.syncStreak += dt;
       run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.2), 1, 4);
-      const targetSpeed = lerp(race.syncSpeed, race.baseSpeed * 1.08, bpmDiff / race.tolerance * 0.25);
-      run.speed = lerp(run.speed, targetSpeed, clamp(dt * 4.5, 0, 1));
+      run.speed = lerp(run.speed, race.syncSpeed * 0.94, clamp(dt * 4.5, 0, 1));
       run.pressure = Math.max(0, run.pressure - race.pressureDown * dt);
-      run.score += 68 * run.multiplier * dt;
+      run.score += 65 * run.multiplier * dt;
+    } else if (syncGrade === 'close') {
+      run.offSyncGrace += dt * 0.4;
+      run.speed = lerp(run.speed, race.syncSpeed * 0.72, clamp(dt * 4.0, 0, 1));
+      run.pressure = Math.min(100, run.pressure + race.pressureUp * 0.3 * dt);
+      run.score += 32 * run.multiplier * dt;
     } else {
       run.offSyncGrace += dt;
       if (run.offSyncGrace > 0.35) {
         run.syncStreak = Math.max(0, run.syncStreak - dt * 1.4);
         run.multiplier = clamp(1 + Math.floor(run.syncStreak / 3.2), 1, 4);
       }
-      const missRatio = clamp((bpmDiff - race.tolerance) / 36, 0, 1);
-      const targetSpeed = lerp(race.baseSpeed * 0.9, race.slowSpeed, missRatio);
-      run.speed = lerp(run.speed, targetSpeed, clamp(dt * 4.2, 0, 1));
-      run.pressure = Math.min(100, run.pressure + race.pressureUp * (0.65 + missRatio * 0.85) * dt);
-      run.score += 12 * dt;
+      const offBeatSpeed = race.syncSpeed * 0.4;
+      const missRatio = clamp((bpmDiff - race.tolerance * 2) / 36, 0, 1);
+      run.speed = lerp(run.speed, offBeatSpeed, clamp(dt * 3.8, 0, 1));
+      run.pressure = Math.min(100, run.pressure + race.pressureUp * (0.75 + missRatio * 0.65) * dt);
+      run.score += 10 * dt;
     }
 
     // Advance scroll distance.
@@ -1660,34 +1685,90 @@
   function drawLanes(race, distance, ratio) {
     const { laneHeight, centers } = getLaneMetrics(race.lanes);
     const theme = getThemeByKey(race.paperTheme);
+    const padY = race.lanes >= 4 ? 4 : 6;
+    const activeGrade = run && gameState !== STATES.MENU ? run.syncGrade : 'off_beat';
 
-    // Subtle track background band tuned for contrast on every paper theme.
-    ctx.fillStyle = theme.trackTint;
+    // Subtle track valley shadow beneath all lane platforms.
+    ctx.fillStyle = 'rgba(31, 20, 14, 0.14)';
     ctx.fillRect(0, LAYOUT.trackTop, CANVAS_WIDTH, LAYOUT.trackHeight);
 
     for (let i = 0; i < race.lanes; i += 1) {
       const topY = LAYOUT.trackTop + i * laneHeight;
+      const platY = topY + padY;
+      const platH = laneHeight - padY * 2;
       const isActive = run && gameState !== STATES.MENU && run.lane === i;
 
-      // Active lane golden highlight wash.
-      if (isActive) {
-        ctx.fillStyle = run.inSync ? 'rgba(226, 188, 99, 0.24)' : 'rgba(168, 45, 35, 0.09)';
-        ctx.fillRect(0, topY, CANVAS_WIDTH, laneHeight);
-      } else if (i % 2 === 1) {
-        ctx.fillStyle = 'rgba(122, 88, 63, 0.06)';
-        ctx.fillRect(0, topY, CANVAS_WIDTH, laneHeight);
-      }
+      // Drop shadow beneath each raised paper lane platform.
+      ctx.fillStyle = 'rgba(31, 20, 14, 0.22)';
+      ctx.fillRect(0, platY + platH, CANVAS_WIDTH, 3.5);
 
-      // Scrolling rhythm barline marks for kinetic speed sense.
-      const spacing = 160;
-      const offset = distance % spacing;
-      ctx.strokeStyle = 'rgba(122, 88, 63, 0.16)';
-      ctx.lineWidth = 1;
-      for (let mx = CANVAS_WIDTH - offset; mx >= 0; mx -= spacing) {
+      // Lane platform deck surface.
+      const deckGrad = ctx.createLinearGradient(0, platY, 0, platY + platH);
+      if (isActive && activeGrade === 'perfect') {
+        deckGrad.addColorStop(0, 'rgba(255, 248, 224, 0.95)');
+        deckGrad.addColorStop(1, 'rgba(242, 222, 162, 0.88)');
+      } else if (isActive && activeGrade === 'in_sync') {
+        deckGrad.addColorStop(0, 'rgba(246, 250, 242, 0.94)');
+        deckGrad.addColorStop(1, 'rgba(222, 236, 218, 0.88)');
+      } else if (isActive && activeGrade === 'close') {
+        deckGrad.addColorStop(0, 'rgba(253, 246, 226, 0.92)');
+        deckGrad.addColorStop(1, 'rgba(238, 220, 178, 0.86)');
+      } else if (isActive) {
+        deckGrad.addColorStop(0, 'rgba(252, 240, 234, 0.92)');
+        deckGrad.addColorStop(1, 'rgba(238, 212, 202, 0.86)');
+      } else {
+        deckGrad.addColorStop(0, theme.trackTint);
+        deckGrad.addColorStop(1, 'rgba(232, 218, 192, 0.82)');
+      }
+      ctx.fillStyle = deckGrad;
+      ctx.fillRect(0, platY, CANVAS_WIDTH, platH);
+
+      // Crisp platform top highlight & dark brush bottom bevel.
+      ctx.strokeStyle = isActive
+        ? activeGrade === 'perfect'
+          ? PALETTE.gold
+          : activeGrade === 'in_sync'
+            ? PALETTE.jade
+            : activeGrade === 'close'
+              ? PALETTE.gold
+              : PALETTE.red
+        : 'rgba(85, 57, 39, 0.34)';
+      ctx.lineWidth = isActive ? 2 : 1.2;
+      ctx.strokeRect(0, platY, CANVAS_WIDTH, platH);
+
+      // Scrolling beat notches along the top & bottom rims of each platform.
+      const beatSpacing = 96;
+      const firstBeatIndex = Math.floor(distance / beatSpacing);
+      const startX = -((distance % beatSpacing));
+      for (let bx = startX, step = 0; bx <= CANVAS_WIDTH + beatSpacing; bx += beatSpacing, step += 1) {
+        if (bx < 0) continue;
+        const beatIdx = firstBeatIndex + step;
+        const isMeasure = beatIdx % 4 === 0;
+        const notchH = isMeasure ? 10 : 6;
+        const notchColor = isActive && run && run.inSync
+          ? (isMeasure ? PALETTE.gold : 'rgba(190, 143, 48, 0.62)')
+          : (isMeasure ? 'rgba(61, 40, 27, 0.48)' : 'rgba(85, 57, 39, 0.28)');
+
+        ctx.strokeStyle = notchColor;
+        ctx.lineWidth = isMeasure ? 2 : 1.2;
         ctx.beginPath();
-        ctx.moveTo(mx, topY + 6);
-        ctx.lineTo(mx, topY + laneHeight - 6);
+        // Top rim notch.
+        ctx.moveTo(bx, platY);
+        ctx.lineTo(bx, platY + notchH);
+        // Bottom rim notch.
+        ctx.moveTo(bx, platY + platH - notchH);
+        ctx.lineTo(bx, platY + platH);
         ctx.stroke();
+
+        // Soft full-height vertical barline every 4 beats.
+        if (isMeasure) {
+          ctx.strokeStyle = 'rgba(122, 88, 63, 0.14)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(bx, platY + notchH);
+          ctx.lineTo(bx, platY + platH - notchH);
+          ctx.stroke();
+        }
       }
 
       // Subtle dashed lane centerline.
@@ -1700,28 +1781,22 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Lane separator rule.
-      if (i > 0) {
-        ctx.strokeStyle = 'rgba(85, 57, 39, 0.36)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(0, topY);
-        ctx.lineTo(CANVAS_WIDTH, topY);
-        ctx.stroke();
-      }
-
       // Left-side lane target BPM badge during active race.
       if (gameState !== STATES.MENU) {
         const target = getLaneTargetBpm(race, ratio, i);
         const bx = LAYOUT.laneBadgeX;
-        const bh = Math.min(44, laneHeight - 12);
+        const bh = Math.min(44, platH - 6);
         const by = centers[i] - bh / 2;
 
         ctx.fillStyle = isActive
-          ? run && run.inSync
+          ? activeGrade === 'perfect'
             ? PALETTE.gold
-            : PALETTE.red
-          : 'rgba(247, 238, 220, 0.92)';
+            : activeGrade === 'in_sync'
+              ? PALETTE.jade
+              : activeGrade === 'close'
+                ? '#b88422'
+                : PALETTE.red
+          : 'rgba(247, 238, 220, 0.94)';
         ctx.strokeStyle = isActive ? PALETTE.brownDark : PALETTE.brownSoft;
         ctx.lineWidth = 1.4;
         ctx.fillRect(bx, by, LAYOUT.laneBadgeW, bh);
@@ -1740,9 +1815,9 @@
       }
     }
 
-    // Top and bottom thick brush rules framing the paper lanes.
+    // Outer scroll frame brush rules.
     ctx.strokeStyle = PALETTE.brownInk;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(0, LAYOUT.trackTop);
     ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackTop);
@@ -1758,6 +1833,58 @@
     ctx.moveTo(0, LAYOUT.trackBottom + 3);
     ctx.lineTo(CANVAS_WIDTH, LAYOUT.trackBottom + 3);
     ctx.stroke();
+  }
+
+  function drawTempoGates(race, distance) {
+    for (let s = 1; s < race.segments.length; s += 1) {
+      const seg = race.segments[s];
+      const gateX = LAYOUT.sledX + (race.length * seg.at - distance);
+      if (gateX < -90 || gateX > CANVAS_WIDTH + 90) continue;
+
+      ctx.save();
+      // Soft translucent gold ribbon spanning across all lane platforms.
+      const ribbonGrad = ctx.createLinearGradient(gateX - 18, 0, gateX + 18, 0);
+      ribbonGrad.addColorStop(0, 'rgba(226, 188, 99, 0)');
+      ribbonGrad.addColorStop(0.5, 'rgba(226, 188, 99, 0.34)');
+      ribbonGrad.addColorStop(1, 'rgba(226, 188, 99, 0)');
+      ctx.fillStyle = ribbonGrad;
+      ctx.fillRect(gateX - 18, LAYOUT.trackTop, 36, LAYOUT.trackHeight);
+
+      // Gate timber post line with dashed gold center seam.
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(gateX, LAYOUT.trackTop - 22);
+      ctx.lineTo(gateX, LAYOUT.trackBottom + 8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Top & bottom gate finials.
+      ctx.fillStyle = PALETTE.brownDark;
+      ctx.fillRect(gateX - 4, LAYOUT.trackTop - 28, 8, 28);
+      ctx.fillRect(gateX - 4, LAYOUT.trackBottom, 8, 8);
+      ctx.fillStyle = PALETTE.goldLight;
+      ctx.beginPath();
+      ctx.arc(gateX, LAYOUT.trackTop - 29, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gate header plaque showing upcoming target BPM (or SPLIT).
+      const label =
+        race.tempoMode === 'shared' ? `${seg.tempos[0]} BPM` : 'SPLIT BPM';
+      ctx.fillStyle = PALETTE.brownDark;
+      ctx.strokeStyle = PALETTE.goldLight;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(gateX - 44, LAYOUT.trackTop - 32, 88, 22);
+      ctx.strokeRect(gateX - 44, LAYOUT.trackTop - 32, 88, 22);
+
+      ctx.fillStyle = PALETTE.goldPale;
+      ctx.font = `700 10.5px ${FONTS.ui}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, gateX, LAYOUT.trackTop - 21);
+      ctx.restore();
+    }
   }
 
   function drawFinishGate(screenX) {
@@ -2109,28 +2236,37 @@
     ctx.textBaseline = 'middle';
 
     // 1. BPM readout
+    const gradeMeta =
+      run.syncGrade === 'perfect'
+        ? { label: 'PERFECT', color: PALETTE.gold }
+        : run.syncGrade === 'in_sync'
+          ? { label: 'IN SYNC', color: PALETTE.jade }
+          : run.syncGrade === 'close'
+            ? { label: 'CLOSE', color: '#b88422' }
+            : { label: 'OFF-BEAT', color: PALETTE.red };
+
     ctx.textAlign = 'left';
     ctx.font = `700 9.5px ${FONTS.ui}`;
     ctx.fillStyle = PALETTE.brownSoft;
     ctx.fillText('BPM / TARGET', 16, 15);
-    ctx.font = `400 22px ${FONTS.display}`;
-    ctx.fillStyle = run.inSync ? PALETTE.jade : PALETTE.red;
+    ctx.font = `400 21px ${FONTS.display}`;
+    ctx.fillStyle = gradeMeta.color;
     ctx.fillText(`${Math.round(run.bpm)}`, 16, 37);
-    ctx.font = `700 13px ${FONTS.ui}`;
+    ctx.font = `700 12px ${FONTS.ui}`;
     ctx.fillStyle = PALETTE.brownSoft;
-    ctx.fillText(`/ ${targetBpm}`, 64, 38);
+    ctx.fillText(`/ ${targetBpm}`, 58, 38);
 
-    // Sync pill
-    ctx.fillStyle = run.inSync ? PALETTE.jade : PALETTE.red;
-    ctx.fillRect(114, 29, 40, 16);
+    // Four-tier sync grade pill
+    ctx.fillStyle = gradeMeta.color;
+    ctx.fillRect(104, 29, 58, 16);
     ctx.textAlign = 'center';
-    ctx.font = `700 9px ${FONTS.ui}`;
+    ctx.font = `700 8.5px ${FONTS.ui}`;
     ctx.fillStyle = PALETTE.creamTop;
-    ctx.fillText(run.inSync ? 'SYNC' : run.bpm < targetBpm ? 'SLOW' : 'FAST', 134, 37.5);
+    ctx.fillText(gradeMeta.label, 133, 37.5);
 
     // 2. Pressure bar
-    const pX = 172;
-    const pW = 148;
+    const pX = 176;
+    const pW = 144;
     ctx.textAlign = 'left';
     ctx.font = `700 9.5px ${FONTS.ui}`;
     ctx.fillStyle = PALETTE.brownSoft;
@@ -2486,7 +2622,8 @@
       ctx.restore();
     }
 
-    // Draw finish gate.
+    // Draw tempo shift gates & finish gate.
+    drawTempoGates(race, run.distance);
     const finishScreenX = LAYOUT.sledX + (race.length - run.distance);
     drawFinishGate(finishScreenX);
 
