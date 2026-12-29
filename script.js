@@ -553,6 +553,48 @@
         // Ignore audio issues.
       }
     },
+    tempoShift() {
+      if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      const tones = [520, 680];
+      tones.forEach((freq, i) => {
+        try {
+          const now = this.ctx.currentTime + i * 0.06;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        } catch {
+          // Ignore audio issues.
+        }
+      });
+    },
+    defeat() {
+      if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+      const tones = [330, 262, 196];
+      tones.forEach((freq, i) => {
+        try {
+          const now = this.ctx.currentTime + i * 0.12;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.075, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } catch {
+          // Ignore audio issues.
+        }
+      });
+    },
     countdownBeep(isGo) {
       if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
       try {
@@ -1139,6 +1181,7 @@
         { label: 'Saved Best', value: saved.bestScore.toLocaleString() },
       ]);
     }
+    sound.defeat();
     setState(STATES.GAMEOVER);
   }
 
@@ -1427,6 +1470,7 @@
     if (segIdx !== run.lastSegmentIdx) {
       run.lastSegmentIdx = segIdx;
       run.segmentFlash = 1.15;
+      sound.tempoShift();
       run.segmentBannerText =
         race.tempoMode === 'shared'
           ? `Tempo Shift: ${getLaneTargetBpm(race, ratio, 0)} BPM`
