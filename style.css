@@ -470,6 +470,23 @@ body {
   color: var(--brown-950);
 }
 
+.level-card__details {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--brown-700);
+}
+
+.level-card__tip {
+  font-size: 0.62rem;
+  font-style: italic;
+  line-height: 1.25;
+  color: var(--red-700);
+}
+
 .level-card__best {
   width: 100%;
   padding-top: 4px;

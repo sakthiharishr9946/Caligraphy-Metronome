@@ -911,6 +911,20 @@
   }
 
   const RACE_KANJI = Object.freeze(['\u4E00', '\u4E8C', '\u58A8', '\u591C', '\u6975']);
+  const RACE_TIPS = Object.freeze([
+    'Slide to 105 BPM first',
+    'Watch lane-hop arrows',
+    'Use ink-drop rows to cool',
+    'Hold Shift/Space on shifts',
+    'Keep steady rhythm & dodge',
+  ]);
+  const RACE_BLOT_INFO = Object.freeze([
+    'Shared \u2022 Static',
+    'Split \u2022 Moving',
+    'Split \u2022 Dense',
+    'Shared \u2022 Fast',
+    'Shared \u2022 Tight',
+  ]);
   let resetArmedUntil = 0;
 
   function isRaceUnlocked(raceIndex) {
@@ -934,6 +948,8 @@
       const saved = getRaceProgress(race.id);
       const unlocked = isRaceUnlocked(idx);
       const kanji = RACE_KANJI[idx] || String(race.id);
+      const blotInfo = RACE_BLOT_INFO[idx] || race.shortMeta;
+      const tip = RACE_TIPS[idx] || '';
       return `
         <button
           type="button"
@@ -949,6 +965,11 @@
           </div>
           <div class="level-card__kanji" aria-hidden="true">${kanji}</div>
           <div class="level-card__name">${escapeHtml(race.name)}</div>
+          <div class="level-card__details">
+            <span>${race.lanes}L \u2022 ${race.timeLimit}s \u2022 \u00B1${race.tolerance}</span>
+            <span>${escapeHtml(blotInfo)} \u2022 +${race.blotDamage}P</span>
+          </div>
+          <div class="level-card__tip">${escapeHtml(tip)}</div>
           <div class="level-card__best">${
             !unlocked
               ? `Finish Race ${race.id - 1}`
