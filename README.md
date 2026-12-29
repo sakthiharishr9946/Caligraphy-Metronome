@@ -1,42 +1,52 @@
 # Caligraphy Metronome
 
-A 2D rhythm-racing game built with **HTML, CSS, vanilla JavaScript, and HTML5 Canvas**. Guide a metronome sled along brush-painted paper lanes, match the required musical tempo on the tempo rail, dodge ink blots, and reach the end of the lantern scroll.
+A 2D rhythm-racing game built with **HTML, CSS, vanilla JavaScript, and HTML5 Canvas**. Guide a sled-mounted metronome across five brush-painted paper scrolls, slide the weight along the **40–200 BPM** tempo rail, dodge ink blots, collect ink drops and gold seals, and reach the finish lantern gate before time runs out or pressure hits `100%`.
 
-## Features
+> **Subtitle:** *slide the weight. Match the Cadence. Write the Lantern Scroll.*
 
-- **960 × 540 Canvas** inside a responsive **16:9 paper-themed stage** with header, inline SVG favicon, `Yuji Boku` / `Zen Maru Gothic` fonts, brown / cream / red / gold palette, and four help cards.
-- **Single Animation Loop & Single Listener Set:** One `requestAnimationFrame` loop and one event-listener setup drive all visuals, physics, countdowns, and UI transitions with zero duplicate listeners.
-- **Six States with Paper Overlays:**
-  - `menu` — Five-race selector with saved stars and best scores (selecting any level enters gameplay immediately with the in-level countdown).
-  - `playing` — Live race with `3-2-1-GO!` in-level countdown, HUD (BPM, pressure, time, score, progress), and interactive tempo rail.
-  - `paused` — Clean pause overlay (`P` / `Esc` / HUD button) with Resume, Retry, and Levels.
-  - `level_complete` — Per-race results with stars, score, best, sync rate, and time left; Next & Retry launch directly into gameplay.
-  - `gameover` — Shown on time expiration or pressure overflow with instant Retry.
-  - `victory` — Final results screen after finishing Race 5 (*The Master's Scroll*) with overall score, total stars (`X / 15`), and a five-race summary.
-- **Persistence:** Saves stars, best scores, and best sync percentages in `localStorage` (`caligraphy_metronome_progress_v1`).
-- **Procedural Audio:** Lightweight optional Web Audio metronome ticks, chime, blot hit, countdown, and fanfare (`M` or HUD button to mute; zero external audio files).
+## Highlights
+
+- **960 × 540 Canvas** in a phone-responsive **16:9 paper-themed stage** with header, `Yuji Boku` / `Zen Maru Gothic` fonts, inline SVG favicon, brown/cream/red/gold palette, four help cards, and four touch controls.
+- **Pre-Rendered Paper Themes:** Cached `960 × 540` offscreen canvases with fibers, grain specks, and radial vignettes for **Parchment**, **Teal**, **Red**, **Indigo**, and **Gold**, paired with a glowing sun and **three parallax mountain layers**.
+- **Single Animation Loop & Single Listener Set:** One `requestAnimationFrame` loop and one event-listener setup drive all six states (`menu`, `playing`, `paused`, `level_complete`, `gameover`, `victory`).
+- **Swinging-Metronome Menu:** Five hanging kanji scroll cards (`一 二 墨 夜 極`) showing challenge details, lane count, time, tolerance, blot info, tip, stars, and saved best records. Sequential unlocking, safe `localStorage` persistence, and a **two-click (3s) Reset Progress** safeguard.
+- **Procedural Web Audio:** Metronome tick (at center crossings), ink-drop/gold-seal chimes, blot hit thud, tempo-shift chime, countdown & GO! beeps, defeat cue, and victory fanfare. Unlocks on first user input; mute via **`M`** or the HUD button.
+- **Accessibility & Comfort:** Full ARIA labels, `:focus-visible` outlines, mouse wheel BPM control (`±4` or `±1` with `Shift`), touch buttons, and **`prefers-reduced-motion`** support.
 
 ## Controls
 
 | Action | Input |
 | --- | --- |
-| Adjust BPM (110 BPM/s) | `A` / `D`, `Left` / `Right`, or drag/click the **40–200 BPM Tempo Rail** (starts at 70 BPM) |
-| Fine BPM Adjust (3× finer) | Hold `Shift` or `Space` while adjusting BPM |
-| Switch Lanes | `W` / `S`, `Up` / `Down`, or tap a lane |
-| Pause / Resume | `P`, `Esc`, or top-right `II` button |
-| Quick Retry | `R` |
-| Mute / Unmute | `M` or top-right `♪` button |
+| Adjust BPM (110 BPM/s) | `A` / `D`, `←` / `→`, drag/click **40–200 BPM Tempo Rail**, or touch `− BPM` / `+ BPM` |
+| Fine BPM Adjust (3× finer) | Hold `Shift` or `Space` |
+| Wheel BPM Adjust | Mouse wheel (`±4 BPM`, or `±1 BPM` with `Shift`) |
+| Switch Lanes | `W` / `S`, `↑` / `↓`, tap a lane, or touch `↑ Lane` / `↓ Lane` |
+| Pause / Resume | `P`, `Esc`, or HUD `II` button |
+| Menu / Retry | HUD `MENU` button / `R` |
+| Mute / Unmute | `M` or HUD `♪` button |
 
-## Five Races
+## Five Seeded Races
 
-| # | Race | Theme | Lanes | Length | Timer | Speed | Tolerance | Pressure | Seed | Tempo |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | First Stroke | Parchment | 2 | 9000 | 65s | 280 | ±14 | 6/s | 11 | Shared |
-| 2 | Two Hands Two Tempos | Teal | 2 | 11000 | 65s | 320 | ±10 | 9/s | 23 | Separate |
-| 3 | The Great Blot | Red | 3 | 14000 | 72s | 360 | ±10 | 11/s | 37 | Separate |
-| 4 | Midnight Cadence | Indigo | 3 | 16000 | 68s | 410 | ±8 | 16/s | 53 | Shared |
-| 5 | The Master's Scroll | Gold | 4 | 18000 | 66s | 450 | ±7 | 19/s | 71 | Shared |
+| # | Kanji | Race | Theme | Lanes | Length | Timer | Speed | Tol. | Pressure | Blot | Seed | Tempo |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 一 | First Stroke | Parchment | 2 | 9000 | 65s | 280 | ±14 | +6 / −10 | +22 | 11 | Shared |
+| 2 | 二 | Two Hands Two Tempos | Teal | 2 | 11000 | 65s | 320 | ±10 | +9 / −10 | +22 | 23 | Separate |
+| 3 | 墨 | The Great Blot | Red | 3 | 14000 | 72s | 360 | ±10 | +11 / −10 | +22 | 37 | Separate |
+| 4 | 夜 | Midnight Cadence | Indigo | 3 | 16000 | 68s | 410 | ±8 | +16 / −8 | +26 | 53 | Shared |
+| 5 | 極 | The Master's Scroll | Gold | 4 | 18000 | 66s | 450 | ±7 | +19 / −7 | +30 | 71 | Shared |
 
-## Running Locally
+## Scoring & Star Thresholds
 
-Open `index.html` in any modern web browser.
+- **Sync Tiers:** **Perfect** (`≤40%` tol), **In Sync** (`≤100%` tol), **Close** (`≤200%` tol), **Off-Beat** (`>200%`, eases speed down to `40%`).
+- **Sync Points:** `40 × level × multiplier` pts/s (`+0.5×` every `4s` up to `2.5×`; resets on hit or off-beat).
+- **Collectibles:** Ink drop rows (`+100` pts, `−3` pressure); rare gold seals (`+250` pts, `−15` pressure).
+- **Completion Bonuses:** `+20` pts per second left and `+300` no-hit bonus.
+- **Stars:** `1★` finish · `2★` hits ≤ `2/2/1/1/1` · `3★` hits ≤ `2/2/1/1/1` **and** time left ≥ `18/14/12/8/6s`.
+
+## Running & Testing
+
+- Open `index.html` in any modern web browser to play.
+- Run the automated test suite with:
+  ```bash
+  node test.js
+  ```
